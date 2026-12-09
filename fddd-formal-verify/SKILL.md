@@ -1,5 +1,6 @@
 ---
 name: fddd-formal-verify
+license: MIT
 description: 「形式検証が完了しているか確認して」など、既存の検証証拠から完了状況を判定するときに使用。複数ステップ遷移、並行操作、権限、到達性などの formal-check Claim を Quint / Alloy 6 / TLA+ / Z3 / Lean 4 等でモデル化し、モデル検査・ミューテーション検証（反空虚検証）・反例分析を行うときにも使う。
 ---
 

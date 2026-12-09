@@ -1,5 +1,6 @@
 ---
 name: fddd-review
+license: MIT
 context: fork
 argument-hint: "[<base-ref>] [<ctx>] [--core <dir>]..."
 allowed-tools: Read, Grep, Glob, Bash(git diff *), Bash(git log *), Bash(git show *), Bash(git status *), Bash(git merge-base *), Bash(git rev-parse *), Bash(git rev-list *), Bash("${CLAUDE_SKILL_DIR}/scripts/audit.sh" *), Bash("${CLAUDE_SKILL_DIR}/scripts/check_drift.sh" *), Bash("${CLAUDE_SKILL_DIR}/../fddd-discover/scripts/check_claims.sh" *)

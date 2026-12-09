@@ -1,6 +1,6 @@
 # skills
 
-複数のリポジトリで使うエージェント用スキルを置く。各スキルは最上位のディレクトリ（`<name>/SKILL.md`）で、補助ファイルを `references/`・`assets/`・`scripts/` に持つ。
+複数のリポジトリで使うエージェント用スキルを置く。各スキルは最上位のディレクトリ（`<name>/SKILL.md`）で、補助ファイルを `references/`・`assets/`・`scripts/` に持つ。各スキルのディレクトリはライセンス（`LICENSE.txt`）を含み、ディレクトリ単位で写してもライセンスの文面が一緒に渡る。
 
 ## スキル
 
@@ -18,6 +18,8 @@ fDDD のスキル同士は、兄弟ディレクトリの相対パス（例: `../
 ## インストール
 
 ```bash
+git clone https://github.com/keyam1124/skills.git
+cd skills
 ./install.sh
 ```
 
@@ -26,7 +28,7 @@ fDDD のスキル同士は、兄弟ディレクトリの相対パス（例: `../
 - `~/.agents/skills/<name>` → このリポジトリの `<name>`（Codex・Pi などが読む）
 - `~/.claude/skills/<name>` → `../../.agents/skills/<name>`（Claude Code が読む）
 
-同じ名前の別のファイルやディレクトリがあるときはそのまま残して報告し、終了コード 1 を返す。`./install.sh --uninstall` は、このリポジトリを指すリンクだけを外す。
+このリポジトリを指していない同じ名前のファイル・ディレクトリ・リンクがあるときはそのまま残して報告し、終了コード 1 を返す。`./install.sh --uninstall` は、このリポジトリを指すリンクだけを外す。
 
 ## プロジェクトの CI から検査スクリプトを使う
 
@@ -35,7 +37,11 @@ fDDD のスキル同士は、兄弟ディレクトリの相対パス（例: `../
 ## テスト
 
 ```bash
-python3 tests/test_scripts.py
+python3 -m unittest discover -s tests
 ```
 
-各スキルの `scripts/` を一時ディレクトリの固定データで検査する。スクリプトを変えたら通す。
+`tests/test_scripts.py` は各スキルの `scripts/` を一時ディレクトリの固定データで検査し、`tests/test_layout.py` は、各スキルの `name` がディレクトリ名と同じか、`LICENSE.txt` がルートの `LICENSE` と同じ文面か、frontmatter に `license: MIT` があるかを検査する。変更したら通す。
+
+## ライセンス
+
+MIT（[LICENSE](LICENSE)）。各スキルのディレクトリに同じ文面の `LICENSE.txt` を置き、`SKILL.md` の frontmatter に `license: MIT` を書く。

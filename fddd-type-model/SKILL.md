@@ -1,5 +1,6 @@
 ---
 name: fddd-type-model
+license: MIT
 description: glossary.md・events.md・claims.yml をもとに、実装ロジックを書く前に代数的データ型（ADT）、newtype、状態遷移の型シグネチャ、Result 型エラー、外部境界スキーマを型先行で設計する際に使用。「型モデリング」「ADT設計」「状態遷移を型で表す」「型シグネチャを先に固める」等で発火。ビジネスロジック本体の実装、DB/インフラ実装、形式検証モデル実行、PRレビューには使わない。
 ---
 

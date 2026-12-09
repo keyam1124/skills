@@ -1,5 +1,6 @@
 ---
 name: fddd-discover
+license: MIT
 description: 関数型DDDの探索工程として、イベントストーミング、Bounded Context（境界づけられたコンテキスト）の切り分け、ユビキタス言語と Claim（不変条件・業務規則など、検証で裏付ける主張）を整理し、docs/domain/<ctx>/{glossary.md,events.md,claims.yml} を作成・更新する際に使用。「ドメインモデリング」「イベントを洗い出して」「Bounded Contextを決めたい」「不変条件を整理して」等で発火。単純な質問応答、一般の要件メモ作成、既存コードのバグ修正、型実装、形式検証実行、コードレビューには使わない。
 ---
 
