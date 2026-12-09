@@ -1,67 +1,67 @@
-# 指摘の評価と再確認範囲
+# Finding Evaluation and Re-Verification Scope
 
-独立レビュアーへ渡す、指摘の評価・ブロッキング判定・出力制御・再確認範囲の手順である。レビューの要否・深度（D/L/M/H）・回数上限および依頼ブリーフの構成は [SKILL.md](../SKILL.md) に従う。
+Procedure for finding evaluation, blocking classification, output control, and re-verification scope handed to an independent reviewer. Review necessity, depth (D/L/M/H), round caps, and request brief structure follow [SKILL.md](../SKILL.md).
 
-## 1. 一次情報の優先・検証の分担・根拠の示し方
+## 1. Prioritizing Primary Sources, Sharing Verification, and Citing Evidence
 
-- 依頼ブリーフの要約や自己申告よりも、**実際の差分（diff）と実行証拠（終了コード・生ログ・CI 結果）** を優先して一次確認する。
-- 機械検証（テスト・静的解析・リンター・ビルド・契約検査など）の再実行を省略できるのは、ブリーフに **提出コミット SHA との一致（未コミット差分なし）・実行コマンド・終了コードまたは生ログ／CI 参照** が揃っており、コード・依存・設定が変わっていない範囲に限る。条件を満たさない記載は未検証として扱い、設計・契約・境界条件の穴の判断とあわせて確認対象に含める。
-- 機械検証が通過していても、差分内に **検証回避の兆候（テストの `.skip`・削除・期待値の無断改変・アサーション弱化・lint や警告抑制の追加）** がないかを必ず点検する。
-- 挙動に関する指摘は、作業ツリーを変えずに既存テストまたは一時コピーで再現し、実行コマンド・期待値・観測値を添える。
-- 型の格下げ・契約や不変条件の無断緩和・保護範囲の違反などの静的な指摘は、該当する契約と差分を根拠にする。
-- 再現も静的な裏付けも得られない仮説は、確定した指摘と分けて「未確認事項」に置く。
+- Prioritize checking the **actual diff and execution evidence (exit codes, raw logs, CI results)** over summaries or self-reports in the request brief.
+- Re-running mechanical verification (tests, static analysis, linters, builds, contract checks, etc.) may be omitted only when the brief provides **a matching submitted commit SHA (no uncommitted diff), the exact commands run, and exit codes or raw logs / CI references**, and only for scope whose code, dependencies, and configuration have not changed. Treat any claim lacking those conditions as unverified and include it in checking for holes in design, contracts, and boundary conditions.
+- Even when mechanical checks pass, always inspect the diff for **signs of verification evasion (`.skip` on tests, deleted tests, unauthorized edits to expected values, weakened assertions, added lint or warning suppressions)**.
+- For behavioral findings, reproduce in an existing test or temporary copy without modifying the working tree, and attach the command, expected output, and observed output.
+- For static findings such as type downgrading, unauthorized relaxation of contracts or invariants, or violations of protected boundaries, cite the relevant contract and diff as evidence.
+- Hypotheses with neither reproduction nor static backing go under "Unconfirmed Items" separate from confirmed findings.
 
-## 2. 重要度・妥当性・ブロッキング判定
+## 2. Severity, Validity, and Blocking Classification
 
-各指摘には、**重要度（`Critical` / `High` / `Medium` / `Low`）**、**根拠種別（再現済み / 静的裏付けあり / 未確認）**、**妥当性（`accepted` / `rejected` / `needs_investigation`）** を明記する。ブロッキング指摘には **原因区分（`実装不備` / `検証不備` / `要件・仕様の曖昧さ`）** も添える。
+For every finding, specify **Severity (`Critical` / `High` / `Medium` / `Low`)**, **Evidence kind (reproduced / statically backed / unconfirmed)**, and **Validity (`accepted` / `rejected` / `needs_investigation`)**. For blocking findings, also include **Cause category (implementation defect / verification defect / requirement or spec ambiguity)**.
 
-### 重要度の基準
+### Severity Criteria
 
-| 重要度 | 基準 |
+| Severity | Criteria |
 | --- | --- |
-| `Critical` | 機密情報漏洩、不可逆なデータ消失、重大な安全境界の破綻、保護範囲・検証仕組みの破壊 |
-| `High` | 通常の利用条件で再現する主要な機能破綻・データ不整合、明示された完了条件・公開契約・不変条件・保護範囲・必須チェック（ビルド／テスト／lint／整形）への明確な違反、無断の検証回避 |
-| `Medium` | 特殊な入力や稀なエッジケースでのみ起きる不具合（明示された完了条件に反しないもの）、回避可能な不整合、保守性や一貫性の課題 |
-| `Low` | 軽微な表現の揺れ、コメントや文言の細部、任意の改善提案 |
+| `Critical` | Secret leakage, irreversible data loss, major security boundary breach, or destruction of protected scope or verification mechanisms |
+| `High` | Major functional breakage or data inconsistency reproducible under normal usage conditions; clear violation of stated acceptance criteria, public contracts, invariants, protected scope, or required checks (build / test / lint / formatting); or unauthorized verification evasion |
+| `Medium` | Bugs occurring only on unusual inputs or rare edge cases (without violating stated acceptance criteria), avoidable inconsistency, or maintainability/consistency issues |
+| `Low` | Minor wording inconsistencies, comment/phrasing details, or optional improvement suggestions |
 
-### ブロッキング判定
+### Blocking Classification
 
-| 重要度 | 根拠種別・妥当性 | 判定 |
+| Severity | Evidence Kind & Validity | Classification |
 | --- | --- | --- |
-| `Critical` / `High` | 再現済みまたは静的裏付けあり、かつ `accepted` | **ブロッキング** |
-| `Critical` / `High` | `rejected` 以外で、根拠種別が未確認または `needs_investigation` | **深度 M / H**: **高リスク未確認（自動承認を止め、追加調査または人間決裁待ち）** / **深度 D / L**: 非ブロッキング（未確認事項へ分離） |
-| `Medium` / `Low` | すべて | **非ブロッキング** |
-| 任意の重要度 | `rejected`（誤検知・重複・既存設計の見落とし・契約違反に当たらない `non_goals` / スコープ外） | **非ブロッキング**（理由を明記し、再確認対象にしない） |
+| `Critical` / `High` | Reproduced or statically backed, and `accepted` | **Blocking** |
+| `Critical` / `High` | Not `rejected`, and evidence kind is unconfirmed or `needs_investigation` | **Depth M / H**: **High-risk unconfirmed (halt auto-approval; require further investigation or human decision)** / **Depth D / L**: Non-blocking (separate into Unconfirmed Items) |
+| `Medium` / `Low` | All | **Non-blocking** |
+| Any severity | `rejected` (false positive, duplicate, oversight of existing design, or out-of-scope / `non_goals` not violating contracts) | **Non-blocking** (state reason; exclude from re-verification) |
 
-- **総合判定の基準**:
-  - **要修正**: 未解決のブロッキング指摘が 1 件以上ある場合。原因区分が `要件・仕様の曖昧さ` の指摘は、実装修正ループへ戻さず取りまとめ役・人間判断へエスカレーションする旨を明記する。
-  - **人間決裁待ち**: 未解決ブロッキングが 0 件であり、かつ深度 **H** の場合、または深度 **M / H** で高リスク未確認が 1 件以上残る場合。自動承認せず、確認済み範囲・残余リスク・根拠を整理して人間決裁へ渡す。
-  - **承認**: 深度 **D / L / M** で未解決ブロッキングが 0 件（M は高リスク未確認も 0 件）の場合。確認した範囲・前提ではブロッキング未検出である旨と、リポジトリ外など確認できない境界があればその限界を明記する。
-- 依頼ブリーフの `non_goals` に明示されたスコープ外の条件は、契約違反に当たらない限り `rejected`（スコープ外）として扱い、承認を止めない。
+- **Overall verdict criteria:**
+  - **Changes Requested:** One or more unresolved blocking findings exist. For findings whose cause category is `requirement or spec ambiguity`, explicitly state that they escalate to the coordinator / human decision rather than returning to the implementation fix loop.
+  - **Pending Human Decision:** Zero unresolved blocking findings, and either depth is **H**, or depth is **M / H** with one or more high-risk unconfirmed items remaining. Do not auto-approve; organize checked scope, residual risks, and evidence for human sign-off.
+  - **Approved:** Depth is **D / L / M** with zero unresolved blocking findings (and zero high-risk unconfirmed items for M). State that no blocking findings were detected within the checked scope and assumptions, and note any boundary limits outside the repository or otherwise uncheckable.
+- Treat out-of-scope conditions explicitly listed in the request brief's `non_goals` as `rejected` (out of scope) as long as they do not violate contracts, and do not block approval on them.
 
-## 3. 出力制御
+## 3. Output Control
 
-ブリーフで本ポリシーを指定したレビューでは、次の件数上限と報告粒度で出力する。各詳細報告には重要度・根拠種別・妥当性・原因区分（ブロッキング時）・ファイルパスと行番号・根拠（再現条件または破れる契約）・具体的な修正案を含める。
+In reviews specifying this policy in the brief, apply the following item caps and reporting granularity. Each detailed report includes severity, evidence kind, validity, cause category (if blocking), file path and line number, evidence (reproduction conditions or violated contract), and a concrete fix.
 
-- `Critical` / `High`（および契約・完了条件違反のブロッキング指摘）は全件を詳細報告する。
-- `Medium` は影響が大きい順に **最大 3 件** まで詳細報告する。4 件目以降は件数と 1 行要約のみとする。
-- `Low` は原則出力しない。後続の整理に有用な場合のみ 1 行メモに留める。
-- `rejected`・未確認事項・環境待ちは本体指摘と分けて記載し、上記の件数上限に数えない。
-- 末尾のサマリに **未解決ブロッキング件数・高リスク未確認件数・確認範囲の限界・総合判定（承認 / 人間決裁待ち / 要修正）** を明記し、取りまとめ役や自動化が合否を検算できる形にする。
+- Report all `Critical` / `High` findings (and blocking findings violating contracts or acceptance criteria) in full detail.
+- Report at most **3 `Medium` findings** in full detail, ordered by highest impact. For the 4th and beyond, give only a count and one-line summaries.
+- Omit `Low` findings by default. Keep them to a one-line note only when useful for follow-up cleanup.
+- List `rejected` items, unconfirmed items, and environment-blocked items separately from the main findings, and do not count them toward the caps above.
+- In the trailing summary, explicitly state **unresolved blocking count, high-risk unconfirmed count, limits of checked scope, and overall verdict (Approved / Pending Human Decision / Changes Requested)** so coordinators and automation can verify the pass/fail result.
 
-## 4. 再確認（2 回目以降）の範囲
+## 4. Re-Verification Scope (Round 2+)
 
-再レビューは初回からの差分を起点に行い、リポジトリ全体の再探索は行わない。
+Conduct re-reviews starting from the diff since the initial review, without re-exploring the entire repository.
 
-- **深度 D**: 前回指摘の修正箇所と、その参照先の整合だけを確認する。
-- **深度 L**: 前回のブロッキング指摘の修正差分と、その影響境界だけを確認する。
-- **深度 M / H**: (1) 前回ブロッキング指摘の解消（見送り・異議の主張がある場合は、依頼側の主張をそのまま採用せず契約と差分に照らして再判定する）、(2) 修正差分と影響境界の整合、(3) 主要な完了条件・契約・不変条件の回帰および検証回避の有無を確認する。変更のない範囲の検証証拠は第 1 節の条件を満たす場合に再利用する。
-- 非ブロッキング指摘（`Medium` / `Low`）および却下済み指摘そのものは再確認しない。
-- 修正範囲の外で見つけた新規指摘の扱い：
-  - **非ブロッキング**: 今回の承認を止めず、後続タスク候補として 1 行記録に留める。
-  - **ブロッキング**: 対象箇所と根拠を報告し、今回対応するか別候補へ分離するかの判断を依頼側へ返す。
+- **Depth D:** Inspect only the locations edited for prior findings and consistency of their references.
+- **Depth L:** Inspect only the fix diff for prior blocking findings and its impact boundary.
+- **Depth M / H:** Check (1) resolution of prior blocking findings (if deferred or disputed, do not accept the requester's claim at face value—re-evaluate against contracts and the diff), (2) consistency between the fix diff and its impact boundary, and (3) regressions in key acceptance criteria, contracts, and invariants as well as any verification evasion. Reuse verification evidence for unchanged scope when the conditions in Section 1 hold.
+- Do not re-verify non-blocking findings (`Medium` / `Low`) or findings already marked `rejected`.
+- Handling new findings discovered outside the fix scope:
+  - **Non-blocking:** Do not block approval; record only as a one-line follow-up task candidate.
+  - **Blocking:** Report the target location and evidence, and return to the requester to decide whether to address it here or split it into another candidate.
 
-## 5. 環境制約による未確認（環境待ち）
+## 5. Unconfirmed Due to Environment Constraints (Environment-Blocked)
 
-- 実行環境の制約やツール権限の不足で確認できない項目は、指摘や失敗に混ぜず「環境待ち（確認項目・理由・再開に必要な操作）」として独立欄に記録する。
-- 前回ブロッキング指摘の解消自体を環境制約で確認できない場合だけ、該当指摘を未解決のブロッキングとして再掲し「要修正」を返す。
+- Record items that cannot be verified due to execution-environment constraints or insufficient tool permissions in a separate "Environment-Blocked (item, reason, action needed to resume)" section rather than mixing them into findings or failures.
+- Only when the resolution of a prior blocking finding itself cannot be confirmed due to environment constraints, re-raise that finding as an unresolved blocking finding and return "Changes Requested."

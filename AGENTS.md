@@ -1,6 +1,7 @@
-# 開発ルール
+# Development Rules
 
-1. **スクリプトの変更:** 不具合を直すときは、先に `tests/test_scripts.py` へ失敗するテストを足してから直す。変更後は `python3 -m unittest discover -s tests` を通す。
-2. **書き方:** `SKILL.md`・`references/`・`assets/`・`README.md`・`AGENTS.md`・コメントは、過去の版を知らない初見の読者向けに現在の振る舞いだけを肯定形で書く。特定のプロジェクトの名前・パス・コマンドはスキルに書かず、「プロジェクトの作業ルール（`AGENTS.md` 等）」として参照する。
-3. **行動評価:** fDDD のスキルの手順を変えたときは、変更前後のエージェントの行動を評価ケースで比べる。評価ケースは利用側のリポジトリ `keyam1124/tasky` の `evals/fddd/cases.md` にある。その `evals/fddd/setup.py` に、このリポジトリのパスを `--skills`、比較元のコミットを `--old-skills-ref` として渡す。
-4. **スキルの追加:** 最上位に `<name>/SKILL.md` を置き、frontmatter の `name` をディレクトリ名と同じにして `license: MIT` を書き、ルートの `LICENSE` を `<name>/LICENSE.txt` に写す。
+1. **Script changes:** When fixing a bug, first add a failing test to `tests/test_scripts.py` before editing the script. After making changes, pass `python3 -m unittest discover -s tests`.
+2. **Writing style:** Write `SKILL.md`, `references/`, `assets/`, `README.md`, `AGENTS.md`, and comments in the affirmative and present tense for a first-time reader with no knowledge of prior versions. Do not embed project-specific names, paths, or commands in skills; reference them as "the project's workflow rules (`AGENTS.md`, etc.)".
+3. **Behavioral evaluation:** When changing the procedure of any fDDD skill, compare agent behavior before and after the change using evaluation cases. The evaluation cases live in `evals/fddd/cases.md` in the consumer repository `keyam1124/tasky`. Pass this repository's path as `--skills` and the baseline commit as `--old-skills-ref` to its `evals/fddd/setup.py`.
+4. **Adding a skill:** Place `<name>/SKILL.md` at the top level, set `name` in frontmatter to match the directory name, include `license: MIT`, and copy the root `LICENSE` to `<name>/LICENSE.txt`.
+5. **Language convention (English base + `.ja` siblings):** English is the base language for every document and template (`README.md`, `AGENTS.md`, `*/SKILL.md`, `*/references/*.md`, `*/assets/*`), and agents read only the English files. Maintain a Japanese `.ja` sibling (`.ja.md` or `.ja.yml`) next to each file, and update both in the same commit. `SKILL.ja.md` omits YAML frontmatter so no harness treats it as a skill.

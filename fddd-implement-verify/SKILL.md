@@ -1,60 +1,60 @@
 ---
 name: fddd-implement-verify
 license: MIT
-description: 検証済みの型定義（および formal-check がある場合は形式仕様）に基づき、純粋関数ドメインコア（decide / evolve / 導出ビュー）と薄い I/O シェルを実装し、プロパティベーステスト（PBT）・事例ベーステスト（EBT）・golden / 適合性テストで完了前実証を行う際に使用。既存の不具合修正（「〜が通ってしまう」「〜を直して」）、テストの追加、実装やストアでの検証（「実ストアでも検証して」）にも使う。「純粋コアを実装」「decide/evolve を書く」「PBT と EBT を書く」「I/O サンドイッチで実装」等で発火。初期要件整理、型定義のみの先行設計、形式検証モデル作成、独立 PR レビューには使わない。
+description: Based on verified type definitions (and formal specifications when formal-check claims exist), implement the pure functional domain core (decide / evolve / derived views) and thin I/O shell, and verify before completion with property-based tests (PBT), example-based tests (EBT), and golden / conformance tests. Also use for bug fixes on existing code ("X slips through", "fix X", "〜が通ってしまう", "〜を直して"), adding tests, and testing against real stores ("verify against the real store too", "実ストアでも検証して"). Triggers on "implement pure core", "write decide/evolve", "write PBT and EBT", "implement with I/O sandwich", "純粋コアを実装", "decide/evolve を書く", "PBT と EBT を書く", "I/O サンドイッチで実装", etc. Do not use for initial requirements discovery, type-only upfront design, creating formal verification models, or independent PR review.
 ---
 
-# 純粋コア実装・薄いシェル・PBT×EBT 完了前実証
+# Pure Core Implementation, Thin Shell, and Pre-Completion PBT×EBT Verification
 
-確定済みの型定義と形式仕様を緩めずに純粋コアと薄い I/O シェルを実装し、実テストの実行ログを一次証拠として完了を確認する。自由度は「中〜低」。
+Implement the pure core and thin I/O shell without weakening finalized type definitions or formal specifications, and confirm completion using actual test execution logs as primary evidence. Degree of freedom: medium–low.
 
-スクリプトのパスは、`scripts/…` がこのスキルのディレクトリ、`<スキル名>/scripts/…`（例: `<fddd-discover>/scripts/check_claims.sh`）がそのスキルのディレクトリを基準とする。どちらもリポジトリのルートを作業ディレクトリにして実行する。
+For script paths, `scripts/...` is relative to this skill's directory, and `<skill-name>/scripts/...` (for example, `<fddd-discover>/scripts/check_claims.sh`) is relative to that skill's directory. Run both with the repository root as the working directory.
 
-## 条件付き参照ファイル（必要時のみ読む）
+## Conditional Reference Files (Read Only When Needed)
 
-- Functional Core / Imperative Shell・I/O サンドイッチ・依存排除・フリー関数設計を確認するとき → `references/core-and-shell.md`
-- PBT×EBT ハイブリッド設計・golden ラウンドトリップ・適合性テストを確認するとき → `references/pbt-and-conformance.md`
+- Checking Functional Core / Imperative Shell, I/O sandwich, dependency elimination, and free-function design → `references/core-and-shell.md`
+- Checking PBT×EBT hybrid design, golden round-trip, and conformance tests → `references/pbt-and-conformance.md`
 
-## 不具合の再現
+## Reproducing Bugs
 
-不具合の修正では、ソースを編集する前に、報告された入口（CLI・API・ストアなど）から操作を実行し、入力・初期状態・期待と実測の差を記録する。再現した操作は失敗するテストにして、その失敗を確かめてから修正する。原因を切り分け、修正後に同じテストと同じ入口・条件で操作を繰り返す。拒否を期待する操作では、エラーと保存状態の両方を照合する。再現できないときは観測や条件の絞り込みを続け、なお不足する条件と試行結果を未確認として報告する。
+When fixing a bug, before editing any source code, execute the operation through the reported entry point (CLI, API, store, etc.) and record the inputs, initial state, and difference between expected and observed results. Turn the reproduced operation into a failing test and observe its failure before fixing. Isolate the root cause, and after fixing, repeat the same test and operation from the same entry point and conditions. For operations expected to be rejected, verify both the error and the persisted state. When reproduction fails, continue narrowing down observations and conditions, and report any remaining missing conditions and attempted checks as unconfirmed.
 
-## 手順
+## Procedure
 
-1. **制約不変の原則（最優先）**:
-   - `fddd-type-model` で定めた型制約・Claim・外部契約を勝手に緩めない（型の格下げや検査の削除は禁止）。制約を緩める必要が出た場合のみ、緊急ブレーキとして実装を止め理由を示してユーザーへ確認する。
-   - 不変条件を保つ・強める内部リファクタや型改善はそのまま進め、最終報告と独立 `fddd-review` で確認する。
-2. **テスト先行（claims.yml と型から書く）**:
-   - `claims.yml` の各 Claim と型工程のシグネチャから、期待する振る舞い・拒否・状態遷移を先にテストへ書く。EBT は固定 ID・固定時刻で 1 ケース 1 アサーション、PBT は不変条件と遷移則を対象にする。
-   - 型工程のスタブ（`todo!("CLM-xxx")` 等）に対して、対象テストを実行し、未実装に由来する失敗（`todo!` の panic、未実装エラー）またはアサーション失敗を実際のログで確かめる。コンパイルエラーだけの失敗はテストが動いていないので、スタブを最小限に整えて再実行する。
-   - 失敗を確認してから本体を実装する。既存の不具合修正では「不具合の再現」の失敗テストがこの工程を兼ねる。
-3. **純粋ドメインコアの実装**:
-   - 型工程で置いた `todo!("CLM-xxx")` 等のスタブをすべて実装し、非テストコードからスタブ・panic 経路を 0 件にする。
-   - 書き込みと再生に共通の前提条件は純粋な判定関数に集める。`decide` は違反を拒否し、`evolve` は記録済みのイベントを拒否せずに反映する全域関数にする。書き込み時だけの制約は `decide` で検査する。
-   - コアに I/O・環境変数・プロセス・現在時刻・乱数・ID 採番・標準出力を入れない。時刻・ID・読込結果はシェルから引数で渡す。
-4. **薄い Imperative Shell（I/O サンドイッチ）の実装**:
-   - 全ユースケースを `[シェル] 読む・時刻/ID 決定 → [コア] fold + decide → [シェル] 書く・出力` の形に揃える。
-   - `Service` / `Manager` / `Helper` のような抽象的な巨大クラスを作らず、責務を表す具体名のストア型とフリー関数群にする。
-5. **PBT × EBT × Golden × 適合性テストの拡充**:
-   - 先に書いたテストを、実装に対して通る状態へ仕上げる。コアのテストは固定 ID・固定時刻で **I/O ゼロ** に書く。
-   - 不変条件・状態遷移則は PBT、境界値・受け入れシナリオ・形式検証の反例相当は EBT、永続化・API 契約は golden バイト一致ラウンドトリップテストで固定する。
-   - **`formal-check` の実装との照合**: 各 Claim について[照合方法](references/pbt-and-conformance.md#2-適合性検証仕様と実装の接続)を選び、`coverage.yml` にテストの参照先、照合した振る舞いと範囲を残す。
-   - 照合テストを新設・変更したとき、またはその対象のガード・操作順が変わったときは、`scripts/check_impl_mutant.py` で実装側の該当箇所を 1 つ壊して確かめる。スクリプトは作業中の変更を含む一時コピーで、元の実装での成功、変異での失敗と `--expect` に指定した対象テストの出力、作業ツリーが不変であることを判定する。出力の JSON を残す。`killed: false` のときは `reason` に従い、変異でテストが失敗しないならテストを強化し、それ以外は元のテスト・変異・`--expect` を直して再実行する。この確認と実装との照合を終えてから [coverage の同期手順](../fddd-formal-verify/references/quint-patterns.md)に従う。
-6. **完了前実証（Verification-Before-Completion）と自動監査**:
-   - `docs/domain/<ctx>/claims.yml` がある場合、検証済みとなった Claim の `status` を `verified`、`enforcement` を実コード・テスト箇所へ更新する。
-   - フォーマット・厳格型チェック／Linter・全テスト・ドキュメント検査の**実際の実行コマンドと終了コード 0 のログを確認するまで**完了と報告しない。
-   - 通し実行（`fddd`）では、検証コマンド全件 PASS の直後に**独立コンテキスト（読み取り専用サブエージェント）で `fddd-review` を自動実行**する。分岐元の commit（`git merge-base HEAD <mainline>`）を base ref、対象コンテキスト名を ctx、純粋コアのディレクトリを `--core` として渡す。
-   - Critical / High の指摘は修正・再検証する。同じ指摘で 2 回差し戻しても解消しなければ、3 回目の修正を始めず、残った指摘・試した修正・観測結果を添えて人間へ返す。
-   - 最終報告には、確認なしで仮採用した判断（**Assumptions**）と、**スキル外の対応・スキルとの差分**（スキルに書かれていない対応、スキルと違う挙動。なければ「なし」）を明記する。恒久化する判断はプロジェクトの作業ルールが定める判断記録先へ提案し、参照先を書く。
+1. **Constraint immutability principle (highest priority):**
+   - Never weaken type constraints, claims, or external contracts defined in `fddd-type-model` (downgrading types or removing checks is prohibited). Only when relaxing a constraint becomes unavoidable, trigger the emergency brake, stop implementation, state the reason, and confirm with the user.
+   - Internal refactors or type improvements that preserve or strengthen invariants proceed directly and are confirmed in the final report and independent `fddd-review`.
+2. **Test-first (derive from `claims.yml` and types):**
+   - Write tests upfront for expected behaviors, rejections, and state transitions from each claim in `claims.yml` and the type-phase signatures. Write EBT with fixed IDs and fixed timestamps (one assertion per case), and target PBT at invariants and transition laws.
+   - Run the target tests against the type-phase stubs (`todo!("CLM-xxx")`, etc.) and verify in actual logs that they fail due to unimplemented stubs (`todo!` panic or unimplemented error) or assertion failures. A failure from compile errors alone means the tests did not run, so minimally adjust stubs and re-run.
+   - Implement the body only after observing the failure. For existing bug fixes, the failing test from "Reproducing Bugs" serves as this step.
+3. **Implement the pure domain core:**
+   - Implement every `todo!("CLM-xxx")` or similar stub placed during the type phase, leaving zero stubs or panic paths in non-test code.
+   - Consolidate preconditions shared between writes and replay into pure predicate functions. Make `decide` reject violations and `evolve` a total function that applies recorded events without rejecting them. Check write-only constraints in `decide`.
+   - Keep I/O, environment variables, processes, current clock, randomness, ID generation, and stdout out of the core. Pass timestamps, IDs, and loaded data as arguments from the shell.
+4. **Implement the thin Imperative Shell (I/O sandwich):**
+   - Align every use case to `[Shell] read / determine time & IDs → [Core] fold + decide → [Shell] write / output`.
+   - Do not create abstract catch-all classes like `Service`, `Manager`, or `Helper`; use concretely named store types and free functions expressing responsibilities.
+5. **Expand PBT × EBT × Golden × Conformance tests:**
+   - Bring the tests written upfront to a passing state against the implementation. Write core tests with fixed IDs, fixed timestamps, and **zero I/O**.
+   - Lock down invariants and state transition laws with PBT, boundary values, acceptance scenarios, and formal counterexample equivalents with EBT, and persistence/API contracts with golden byte-exact round-trip tests.
+   - **Matching `formal-check` against the implementation:** For each claim, choose a [verification method](references/pbt-and-conformance.md#2-conformance-verification-connecting-specs-and-implementation) and record the test reference, matched behavior, and scope in `coverage.yml`.
+   - Whenever a conformance test is newly added or modified, or its target guard or operation order changes, run `scripts/check_impl_mutant.py` to break that single spot in the implementation and verify detection. Using a temporary copy containing uncommitted working-tree changes, the script checks that the unmodified implementation passes, the mutant fails with the target test output matching `--expect`, and the working tree remains unchanged. Save the output JSON. When `killed: false`, follow `reason`: strengthen the test if the mutant did not fail it, or fix the original test, mutation, or `--expect` otherwise and re-run. Only after finishing this check and implementation conformance should you follow the [coverage sync procedure](../fddd-formal-verify/references/quint-patterns.md).
+6. **Verification-Before-Completion and automated audit:**
+   - When `docs/domain/<ctx>/claims.yml` exists, update `status` to `verified` and `enforcement` to the actual code/test locations for verified claims.
+   - **Never report completion until you verify exit code 0 in actual execution logs** for formatting, strict type checking / linter, full test suite, and documentation checks.
+   - In end-to-end execution (`fddd`), immediately after all verification commands PASS, **automatically run `fddd-review` in an isolated context (read-only subagent)**. Pass the branch point commit (`git merge-base HEAD <mainline>`) as the base ref, the target context name as `ctx`, and the pure core directory as `--core`.
+   - Fix and re-verify Critical / High findings. If a finding remains unresolved after two returns, do not start a third fix; hand back to the human with the remaining findings, attempted fixes, and observed results.
+   - Explicitly record decisions provisionally adopted without confirmation (**Assumptions**) and **Out-of-skill actions / Deviations from skills** (actions not documented in skills, or behaviors differing from skills; write `None` if not applicable) in the final report. Propose any decision worth making permanent to the decision destination specified by the project's workflow rules and record its reference.
 
-## 検証コマンド（プロジェクト規定があればそちらを優先）
+## Verification Commands (Project Rules Take Precedence When Defined)
 
 - **Rust**: `cargo fmt --all -- --check` / `cargo clippy --workspace --all-targets -- -D warnings` / `cargo test --workspace` / `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps`
 - **TypeScript**: `tsc --noEmit` / linter / test runner
 - **Go**: `gofmt -l .` / `go vet ./...` / `go test ./...`
 - **Python**: `mypy --strict` (or `pyright`) / linter / `pytest`
 
-## 通過ゲート・差し戻し
+## Pass Gate and Return Paths
 
-- **通過条件**: 制約不変の維持、スタブ（`todo!` 等）0 件、テスト先行で確認した失敗ログと実装後の成功ログ、`formal-check` 対象がある場合は適合性テスト＆`coverage.yml` 再同期完了、検証コマンド全件 PASS（実ログ確認済み）、仕様変更に伴うドキュメント・テスト同時更新、プロジェクトの作業ルールが定める納品・検証記録の手順の完了、および通し実行時の独立 `fddd-review`（Critical / High 0 件。同じ指摘で 2 回差し戻しても解消しない場合は人へ返した記録）が完了していること。
-- **差し戻し**: 実装中に緊急ブレーキ条件（大手戻りする仕様不備・外部契約破壊・制約のダウングレード）を発見した場合のみ、場当たり的な回避コードを書かず `fddd-discover` へ差し戻して人間へ確認する。
+- **Pass criteria:** Constraint immutability upheld, zero stubs (`todo!`, etc.), test-first failure logs and post-implementation passing logs verified, conformance tests and `coverage.yml` re-sync completed if `formal-check` claims exist, all verification commands PASS (actual logs verified), documentation and tests updated together for specification changes, delivery and verification-recording steps defined by the project's workflow rules completed, and independent `fddd-review` completed in end-to-end runs (zero Critical / High findings, or handed back to the human with records if unresolved after two returns on the same finding).
+- **Return paths:** Only when an emergency brake condition is discovered during implementation (a specification defect causing major rework, external contract break, or constraint downgrade), avoid ad-hoc workarounds, return to `fddd-discover`, and confirm with the human.

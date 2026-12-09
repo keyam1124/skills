@@ -1,38 +1,38 @@
-# ADT・状態機械・コマンド設計規則
+# ADT, State Machine, and Command Design Rules
 
-## 目次
-1. 直積と直和の組み合わせ
-2. 状態と「ない」の表現
-3. 2 層コマンドとペイロード共有
-4. 網羅的 match と外部表現（serde）
+## Contents
+1. Combining Product and Sum Types
+2. Representing States and "Absence"
+3. Two-Layer Commands and Payload Sharing
+4. Exhaustive Match and External Representation (serde)
 
 ---
 
-## 1. 直積と直和の組み合わせ
+## 1. Combining Product and Sum Types
 
-- **AND は直積（struct）**: 同時にすべて必須な値の組。
-- **OR は直和（enum）**: 同時には成り立たない場合分け。各バリアントにはその場合だけ意味のあるデータを持たせる。
-- **共通部分は外、違う部分は内**: 全バリアントに共通するフィールド（`event_id`, `occurred_at`, `actor` 等）は外側 struct（エンベロープ）に出し、バリアントごとに重複させない。
-- 仕様が許す値の数より多い状態を作れる型は、不正状態の温床になる。
+- **AND is a product (struct):** A tuple of values that are all required simultaneously.
+- **OR is a sum (enum):** Mutually exclusive cases. Give each variant only the data that is meaningful in that case.
+- **Common parts outside, varying parts inside:** Put fields shared across all variants (`event_id`, `occurred_at`, `actor`, etc.) into an outer struct (envelope) rather than duplicating them per variant.
+- Any type that can represent more states than the specification allows becomes a breeding ground for invalid states.
 
-## 2. 状態と「ない」の表現
+## 2. Representing States and "Absence"
 
-- `is_cancelled: bool` + `cancelled_at: Option<Timestamp>` のようなフラグ＋Option を禁止し、`Active | Cancelled { at: Timestamp }` の状態 enum にする。
-- 「どれか 1 つ以上」を複数の `Option` で表さない（全部 `None` が作れる）。直和型にする。
-- 業務上の意味を持つ「ない」（未発送・対象外・保留等）は `Option` ではなく名前付きバリアントにする。
-- 種別・状態を文字列（`kind: String`, `status == "paid"`）で持たない。境界で enum にパースする。
+- Prohibit flag + `Option` pairs such as `is_cancelled: bool` + `cancelled_at: Option<Timestamp>`; use a state enum such as `Active | Cancelled { at: Timestamp }`.
+- Do not represent "at least one of" with multiple `Option`s (which allows all `None`). Use a sum type.
+- Represent domain-meaningful "absence" (such as unshipped, excluded, or on hold) as named variants rather than `Option`.
+- Do not store kinds or states as strings (`kind: String`, `status == "paid"`). Parse them into enums at the boundary.
 
-## 3. 2 層コマンドとペイロード共有
+## 3. Two-Layer Commands and Payload Sharing
 
-- 前提状態が異なるコマンド（作成と更新など）は 2 層に分ける（例: `OrderCommand::Create(PlaceOrder) | OrderCommand::Update(OpenOrderCommand)`）。
-- 判断時の状態は既存投影からの借用ビュー（例: `CommandState<'a> { Uncreated, Open(&'a OrderProjection), Closed }`）で導出すると、過去ログの再生互換を壊さずデッド腕を型で消せる。
-- 集約の操作が多いときは `OpenOrderCommand` を概念ごとのサブコマンド（`payment::Command`, `shipping::Command` 等）へ入れ子にし、各概念モジュールに `decide` と複雑な再生処理を置く。
-- コマンドとイベントで複数フィールドが一致する操作は名前付きペイロード構造体を共有する。
+- Split commands with different preconditions (such as create vs. update) into two layers (e.g., `OrderCommand::Create(PlaceOrder) | OrderCommand::Update(OpenOrderCommand)`).
+- Deriving the decision-time state as a borrowed view from an existing projection (e.g., `CommandState<'a> { Uncreated, Open(&'a OrderProjection), Closed }`) eliminates dead match arms in the type system without breaking replay compatibility with historical logs.
+- When an aggregate has many operations, nest `OpenOrderCommand` into per-concept subcommands (`payment::Command`, `shipping::Command`, etc.), and place `decide` and complex replay logic in each concept module.
+- Share a named payload struct for operations where a command and event share multiple identical fields.
 
-## 4. 網羅的 match と外部表現（serde）
+## 4. Exhaustive Match and External Representation (serde)
 
-- ドメイン enum への `match` に `_ =>` を書かない。バリアント追加時に漏れをコンパイルエラーで検知する。
-- ドメイン enum に `#[non_exhaustive]` を付けない（公開クレート互換上やむを得ない場合のみ理由を `///` に記載）。
-- 振る舞いはバリアントごとのトレイト実装（`dyn` 分散）ではなく、enum への 1 つの `match` 関数にまとめる。
-- 外部に出る enum の serde 表現は内部タグ `#[serde(tag = "<識別フィールド名>", rename_all = "snake_case")]`（例: `"type"`）（中身が struct の newtype バリアントは `flatten` なしで平坦展開される）か隣接タグ（`tag` + `content`）を明示する。`#[serde(untagged)]` は禁止。
-- 外部契約（永続化フォーマット・API）を壊さないため、型を再編しても serde 外形を保ち、golden ラウンドトリップテストで確認する。
+- Do not write `_ =>` in a `match` on a domain enum so missing variants are caught as compile errors when new variants are added.
+- Do not add `#[non_exhaustive]` to domain enums (only if unavoidable for public crate compatibility, and document the reason in `///`).
+- Consolidate behavior into a single `match` function over the enum rather than per-variant trait implementations (`dyn` dispatch).
+- For externally exposed enums, explicitly specify serde representation using internal tagging `#[serde(tag = "<discriminator>", rename_all = "snake_case")]` (e.g., `"type"`; newtype variants wrapping a struct serialize flat without `flatten`) or adjacent tagging (`tag` + `content`). `#[serde(untagged)]` is prohibited.
+- To avoid breaking external contracts (persistence formats, APIs), preserve the serde wire shape when refactoring types and verify it with golden round-trip tests.

@@ -1,60 +1,60 @@
 ---
 name: fddd
 license: MIT
-description: 関数型DDD×形式検証ワークフローの入口ルーター。どの工程スキルから始めるべきか判断したいとき、新機能や改修を fDDD フロー全体で進めたいとき、または `$fddd` / `/fddd` と明示指定されたときに使用。すでに個別工程（要件整理・型設計・形式検証・実装・レビュー）が明確に指定されている場合は各専用スキルを直接使うこと。
+description: Entry router for the functional DDD × formal verification workflow. Use when deciding which phase skill to start from, running a new feature or modification through the full fDDD workflow, or explicitly invoked with `$fddd` / `/fddd`. When an individual phase (requirements discovery, type design, formal verification, implementation, or review) is already clearly specified, use that dedicated skill directly.
 ---
 
-# 関数型 DDD 開発フローの工程判定とルーティング
+# Phase Selection and Routing for Functional DDD Development
 
-依頼内容（監査か編集か・変更リスク）とディスク上の一次成果物（`docs/domain/<ctx>/`・`specs/<ctx>/`）の状態から、最初に実行すべき工程スキルを選び、**基本は自走完走・大手戻りリスクだけ事前確認**で進める。
+Select the starting phase skill based on the request (audit vs. edit, change risk) and the state of primary artifacts on disk (`docs/domain/<ctx>/`, `specs/<ctx>/`), then proceed with **autonomous end-to-end execution, confirming upfront only on high-rework risks**.
 
-スクリプトのパスは、`scripts/…` がこのスキルのディレクトリ、`<スキル名>/scripts/…`（例: `<fddd-discover>/scripts/check_claims.sh`）がそのスキルのディレクトリを基準とする。どちらもリポジトリのルートを作業ディレクトリにして実行する。
+For script paths, `scripts/...` is relative to this skill's directory, and `<skill-name>/scripts/...` (for example, `<fddd-discover>/scripts/check_claims.sh`) is relative to that skill's directory. Run both with the repository root as the working directory.
 
-## 基本原則（Ceremony scales with stakes）
+## Core Principles (Ceremony Scales with Stakes)
 
-- **着手・再開はプロジェクトの手順に従う**: プロジェクトの作業ルール（`AGENTS.md` 等）が着手・再開・納品・検証記録の手順を定めている場合は、その手順で対象タスクの最新の引き継ぎと検証記録を読んでから工程を選ぶ。判断や質問の記録先もプロジェクトの定めに従う。
-- **事前確認は最大 1 回**: 選んだ案が違うと型・イベント契約・形式モデルごと作り直しになる未確定事項（`blocking`）があるときだけ、`fddd-discover` で論点と推奨案を 1 回にまとめて確認する。細部は推奨案を仮採用（Assumptions）して止めない。
-- **仕様の重要分岐が揃ったら一気に完走**: `type-model` →（必要なら `formal-verify`）→ `implement-verify` → 独立コンテキストの `fddd-review` まで工程間で止めずに走り切る。`fddd-review` で Critical / High 指摘が出た場合は修正・再検証してから人間に最終報告する。
-- **修正ループの上限**: 同じ指摘に対する修正・再検証は 2 回まで行う。2 回差し戻しても Critical / High が解消しないときは、3 回目の修正を始めずに、残った指摘・試した修正・観測した結果を添えて人間へ返す。
-- **途中で止めてよい「緊急ブレーキ（4 条件）」**（これ以外の理由で承認や確認を求めない）：
-  1. **戻しコストが大きい仕様分岐**: 選択が違うと型・イベント契約・形式モデルごと作り直しになる未確定事項が見つかった。
-  2. **外部契約・互換性の破壊**: 公開スキーマ（永続化・CLI・API）や既存データの扱いに影響する変更が必要になった。
-  3. **制約のダウングレード**: 既存の Claim（`claims.yml` に記録した、検証で裏付ける業務上の主張。定義は [fddd-discover](../fddd-discover/SKILL.md)）の削除・緩和、型の格下げ、`formal-check` の断念が必要になった。
-  4. **形式検証の未解決 `FAIL` / `INDETERMINATE`**: モデルや実装の修正では解消できず、仕様変更か検証範囲の妥協が必要になった。
-- **慎重モード（オプトイン）**: ユーザーが「工程ごとに確認したい」「まず型設計だけ見たい」と明示したときだけ、指定の工程で止める。
+- **Follow project procedures for starting and resuming:** When the project's workflow rules (`AGENTS.md`, etc.) specify procedures for starting, resuming, delivering, or recording verification, read the latest handoff and verification records for the target task following those rules before selecting a phase. Record decisions and questions where the project specifies.
+- **At most one upfront confirmation:** Only when there are undecided issues (`blocking`) where choosing the wrong option would force redoing the types, event contracts, and formal model, present those issues and recommended options together once in `fddd-discover`. For details, provisionally adopt the recommended option (`Assumptions`) without blocking progress.
+- **Run straight through once key spec branches are settled:** Execute `type-model` → (if needed, `formal-verify`) → `implement-verify` → independent-context `fddd-review` without stopping between phases. If `fddd-review` reports Critical or High findings, fix and re-verify before reporting final results to the human.
+- **Fix loop cap:** Fix and re-verify the same finding at most twice. If a Critical or High finding remains unresolved after two returns, do not start a third fix; hand back to the human with the remaining findings, attempted fixes, and observed results.
+- **Four "emergency brake" conditions for stopping mid-flow** (do not ask for approval or confirmation for any other reason):
+  1. **High-rework specification branch:** An undecided issue is found where a different choice requires rebuilding types, event contracts, and the formal model.
+  2. **External contract or compatibility break:** A change is needed that affects public schemas (persistence, CLI, API) or existing data handling.
+  3. **Constraint downgrade:** It becomes necessary to delete or relax an existing claim (a verifiable business assertion recorded in `claims.yml`; defined in [fddd-discover](../fddd-discover/SKILL.md)), downgrade types, or abandon `formal-check`.
+  4. **Unresolved formal verification `FAIL` / `INDETERMINATE`:** Modifying the model or implementation cannot resolve it, requiring a specification change or a compromise on verification scope.
+- **Cautious mode (opt-in):** Stop at a specific phase only when the user explicitly requests "confirm at each phase" or "review just the type design first."
 
-## シーン一覧
+## Scenarios
 
-| シーン | 対象 | 辿る工程 |
+| Scenario | Scope | Path |
 | --- | --- | --- |
-| **A（フルコース）** | 並行競合・リトライ・複数ステップ遷移・権限など高リスク機能 | `discover` → `type-model` → `formal-verify` → `implement-verify` → `review` |
-| **B（標準）** | 型で不変条件が閉じる通常のドメイン機能追加 | `discover` → `type-model` → `implement-verify` → `review` |
-| **C（既存改修）** | 既存コードのバグ修正・仕様変更（`docs/domain/` 未整備でも可） | 不具合は再現から開始。必要な型・形式検証を経て `implement-verify` → `review` |
-| **D（単独監査）** | PR 差分・完了後レビュー・仕様ドリフト点検 | `review`（独立コンテキスト・読取専用） |
+| **A (Full Course)** | High-risk features: concurrency conflicts, retries, multi-step transitions, permissions, etc. | `discover` → `type-model` → `formal-verify` → `implement-verify` → `review` |
+| **B (Standard)** | Standard domain feature additions whose invariants are closed by types | `discover` → `type-model` → `implement-verify` → `review` |
+| **C (Existing Code Modification)** | Bug fixes or spec changes on existing code (`docs/domain/` may be absent) | For bugs, start with reproduction; go through needed type/formal verification, then `implement-verify` → `review` |
+| **D (Standalone Audit)** | PR diff, post-completion review, or spec drift check | `review` (isolated context, read-only) |
 
-## 判定手順
+## Routing Procedure
 
-まず依頼の目的を確認する。確認・監査は手順 1 で完結する。不具合の修正依頼では、[不具合の再現](../fddd-implement-verify/SKILL.md#不具合の再現)を設計・編集より先に行う。その結果をもとに、手順 2 以降で最初に該当する工程を選ぶ。
+First identify the goal of the request. Verification and audit requests end at step 1. For bug-fix requests, perform [Reproducing Bugs](../fddd-implement-verify/SKILL.md#reproducing-bugs) before designing or editing. Based on that result, choose the first applicable phase from step 2 onward.
 
-1. **確認・監査の依頼**
-   - 形式検証の完了状況を尋ねられたら、[完了状況の確認](../fddd-formal-verify/SKILL.md#完了状況の確認)に従って報告する。
-   - 依頼が PR 監査・品質チェック・制約回避点検・仕様ドリフト確認なら、変更規模にかかわらず編集を行わず **`fddd-review`** を読み取り専用の独立コンテキストで起動する。分岐元の commit（`git merge-base HEAD <mainline>`）を base ref として渡し、対象コンテキスト名が決まっている場合は ctx も渡す。
-2. **編集依頼で Claim・状態遷移に触れない軽微作業**
-   - 単純 CRUD・設定値変更・1 行タイポ修正など、Claim や状態遷移に影響しない作業なら fDDD フローを使わず、そのまま最小変更＋テストで完了する。
-3. **要件・境界・Claim に大手戻りリスクの未確定がある（シーン A / B の開始）**
-   - 新規機能や大きな業務ルール追加で、`docs/domain/<ctx>/claims.yml` が未作成、`<fddd-discover>/scripts/check_claims.sh` が `INVALID`、`blocking: true` の `undecided` が残る、または `events.md` に `blocking` なホットスポットがある → **`fddd-discover`** を実行する。
-   - `gate` が `PENDING` で、理由が `verified` の `formal-check` Claim の coverage 欠落・不合格だけなら、手順 5 の **`fddd-formal-verify`** へ進む（Claim の文面や区分を変える必要があるときだけ `fddd-discover` に戻る）。
-4. **型先行設計・型変更が必要（シーン A / B / C）**
-   - `claims.yml` にブロッカーがなく対象コンテキストの型・遷移シグネチャが未確定、または既存コード改修で ADT・エラー型・イベント契約の変更を伴う → **`fddd-type-model`** を実行する。
-5. **形式検証が必要または未完了（シーン A、該当する既存改修）**
-   - `claims.yml` に `formal-check` があり、[既存証拠の照合](../fddd-formal-verify/SKILL.md#完了状況の確認)で完了を確認できない場合は **`fddd-formal-verify`** で不足する検証を実施する。
-6. **純粋コア実装・既存バグ修正・テスト検証（シーン A / B / C）**
-   - 型・仕様が確定済み、または型変更を伴わない既存バグ修正・テスト追加 → **`fddd-implement-verify`** を実行する。
+1. **Verification or audit requests**
+   - If asked about the completion status of formal verification, report according to [Checking Completion Status](../fddd-formal-verify/SKILL.md#checking-completion-status).
+   - If the request is a PR audit, quality check, constraint-evasion check, or spec drift check, make no edits regardless of change size and launch **`fddd-review`** in a read-only isolated context. Pass the branch point commit (`git merge-base HEAD <mainline>`) as the base ref, and pass `ctx` if the target context name is known.
+2. **Minor edits that do not touch claims or state transitions**
+   - For simple CRUD, config value updates, one-line typo fixes, or other tasks that do not affect claims or state transitions, skip the fDDD workflow and finish with minimal changes + tests.
+3. **High-rework uncertainty in requirements, boundaries, or claims (start of Scenario A / B)**
+   - For a new feature or major business rule addition where `docs/domain/<ctx>/claims.yml` does not exist, `<fddd-discover>/scripts/check_claims.sh` returns `INVALID`, `undecided` claims with `blocking: true` remain, or `events.md` has `blocking` hotspots → run **`fddd-discover`**.
+   - If `gate` is `PENDING` solely because a `verified` `formal-check` claim lacks coverage or failed coverage, proceed to **`fddd-formal-verify`** in step 5 (return to `fddd-discover` only when the claim's statement or category must change).
+4. **Type-first design or type changes needed (Scenario A / B / C)**
+   - If `claims.yml` has no blockers and the target context's types or transition signatures are undecided, or if modifying existing code entails changes to ADTs, error types, or event contracts → run **`fddd-type-model`**.
+5. **Formal verification needed or incomplete (Scenario A, applicable existing modifications)**
+   - If `claims.yml` contains `formal-check` claims and completion cannot be confirmed via [verifying existing evidence](../fddd-formal-verify/SKILL.md#checking-completion-status), run **`fddd-formal-verify`** to complete the missing verification.
+6. **Pure core implementation, existing bug fix, or test verification (Scenario A / B / C)**
+   - When types and specifications are finalized, or for existing bug fixes or test additions that require no type changes → run **`fddd-implement-verify`**.
 
-## 実行ルール
+## Execution Rules
 
-- 最初に判定結果（選んだシーン・開始スキル・理由）を 2〜3 行で示してから、該当スキルの `SKILL.md` を読んで進める。
-- 通し実行の編集依頼では、`blocking` 論点が解決したら選んだ工程から `fddd-implement-verify` → 独立 `fddd-review` まで進む。
-- 最終報告には、検証結果・独立監査結果とあわせて、次の欄を必ず置く：
-  - **Assumptions**: 確認なしで仮採用した判断の一覧。
-  - **スキル外の対応・スキルとの差分**: `fddd*` のスキルに書かれていない対応をしたこと、スキルと違う挙動をしたこと。該当がなければ「なし」と書く。恒久化する判断は、プロジェクトの作業ルールが定める判断記録先（ADR・issue・判断記録用のコマンド等）へ提案し、その参照先を書く。
+- First state the routing decision (chosen scenario, starting skill, and reason) in 2–3 lines, then read the corresponding skill's `SKILL.md` and proceed.
+- For end-to-end edit requests, once `blocking` issues are resolved, proceed from the chosen starting phase through `fddd-implement-verify` → independent `fddd-review`.
+- Include the following sections in the final report alongside verification and independent audit results:
+  - **Assumptions**: List of decisions provisionally adopted without confirmation.
+  - **Out-of-skill actions / Deviations from skills**: Actions taken that are not written in `fddd*` skills, or behaviors that differ from the skills. Write `None` if not applicable. Propose any decision worth making permanent to the decision destination specified by the project's workflow rules (ADR, issue, decision-recording command, etc.) and record its reference.

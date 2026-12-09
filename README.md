@@ -1,23 +1,27 @@
+[日本語](README.ja.md)
+
 # skills
 
-複数のリポジトリで使うエージェント用スキルを置く。各スキルは最上位のディレクトリ（`<name>/SKILL.md`）で、補助ファイルを `references/`・`assets/`・`scripts/` に持つ。各スキルのディレクトリはライセンス（`LICENSE.txt`）を含み、ディレクトリ単位で写してもライセンスの文面が一緒に渡る。
+Agent skills shared across multiple repositories. Each skill is a top-level directory (`<name>/SKILL.md`) with supporting files in `references/`, `assets/`, and `scripts/`. Every skill directory includes `LICENSE.txt` so the license text travels with the directory when copied standalone.
 
-## スキル
+English is the base language for every document and template in this repository, and agents read only the English files. Each document has a Japanese `.ja` sibling (`.ja.md` or `.ja.yml`; `SKILL.ja.md` omits YAML frontmatter so harnesses do not load it as a skill) that is updated in the same commit.
 
-| スキル | 役割 |
+## Skills
+
+| Skill | Role |
 | --- | --- |
-| `fddd` | 関数型 DDD × 形式検証ワークフローの入口。どの工程から始めるかを決める |
-| `fddd-discover` | イベントストーミング・Bounded Context・ユビキタス言語・Claim を整理し、`docs/domain/<ctx>/` を作る |
-| `fddd-type-model` | 実装前に ADT・newtype・状態遷移の型シグネチャ・境界スキーマを設計する |
-| `fddd-formal-verify` | formal-check の Claim を Quint などでモデル化し、モデル検査・ミューテーション検証・反例分析を行う |
-| `fddd-implement-verify` | 純粋コアと薄い I/O シェルを実装し、PBT・EBT・適合性テストで実証する |
-| `fddd-review` | fDDD 成果物を読み取り専用の独立コンテキストで監査する |
-| `fresh-doc-audit` | 恒久文書・指示書を、会話履歴を持たない独立コンテキストで初見の読者として監査する |
-| `review-policy` | 統合前の独立レビューの要否・深度・回数上限・依頼ブリーフと、指摘の評価を決める |
+| `fddd` | Entry router for the functional DDD × formal verification workflow; decides which phase to start from |
+| `fddd-discover` | Runs event storming and organizes bounded contexts, ubiquitous language, and claims under `docs/domain/<ctx>/` |
+| `fddd-type-model` | Designs ADTs, newtypes, state-transition type signatures, and boundary schemas before implementation |
+| `fddd-formal-verify` | Models `formal-check` claims in Quint or other tools and runs model checking, mutation verification, and counterexample analysis |
+| `fddd-implement-verify` | Implements the pure core and thin I/O shell, verified with PBT, EBT, and conformance tests |
+| `fddd-review` | Audits fDDD artifacts in a read-only isolated context |
+| `fresh-doc-audit` | Audits evergreen documentation and instructions as a first-time reader in an isolated context with no conversation history |
+| `review-policy` | Determines whether independent pre-integration review is needed, its depth, round cap, request brief, and how findings are evaluated |
 
-fDDD のスキル同士は、兄弟ディレクトリの相対パス（例: `../fddd-type-model/references/…`）で互いの文書とスクリプトを参照する。スキルを別の場所へ置くときは、全スキルを同じディレクトリに並べる。
+The fDDD skills reference each other's documents and scripts using relative paths to sibling directories (for example, `../fddd-type-model/references/...`). Keep all skills in the same parent directory when placing them elsewhere.
 
-## インストール
+## Installation
 
 ```bash
 git clone https://github.com/keyam1124/skills.git
@@ -25,25 +29,25 @@ cd skills
 ./install.sh
 ```
 
-最上位の各スキルを、次のリンクとしてユーザー単位のスキル置き場に張る。
+This links each top-level skill into your user-level skill directories:
 
-- `~/.agents/skills/<name>` → このリポジトリの `<name>`（Codex・Pi などが読む）
-- `~/.claude/skills/<name>` → `../../.agents/skills/<name>`（Claude Code が読む）
+- `~/.agents/skills/<name>` → `<name>` in this repository (read by Codex, Pi, and other harnesses)
+- `~/.claude/skills/<name>` → `../../.agents/skills/<name>` (read by Claude Code)
 
-このリポジトリを指していない同じ名前のファイル・ディレクトリ・リンクがあるときはそのまま残して報告し、終了コード 1 を返す。`./install.sh --uninstall` は、このリポジトリを指すリンクだけを外す。
+If a file, directory, or symlink with the same name already exists and does not point to this repository, `./install.sh` leaves it untouched, reports it, and exits with code 1. `./install.sh --uninstall` removes only the links that point to this repository.
 
-## プロジェクトの CI から検査スクリプトを使う
+## Running Check Scripts from Project CI
 
-`fddd-discover/scripts/check_claims.sh` や `fddd-review/scripts/check_drift.sh` などは、プロジェクトのリポジトリのルートを作業ディレクトリにして実行する。プロジェクト側はスキルの置き場所を環境変数 `FDDD_SKILLS_DIR` で受け取り（未設定時の探し方はプロジェクトの作業ルールで決める）、`"$FDDD_SKILLS_DIR/fddd-review/scripts/check_drift.sh" specs/<ctx>/coverage.yml` のように呼ぶ。CI では、このリポジトリを checkout したディレクトリを `FDDD_SKILLS_DIR` に渡す。
+Run `fddd-discover/scripts/check_claims.sh`, `fddd-review/scripts/check_drift.sh`, and similar scripts with the project repository root as the working directory. Projects receive the skill location via the `FDDD_SKILLS_DIR` environment variable (the fallback lookup when unset is defined by the project's workflow rules) and invoke them as `"$FDDD_SKILLS_DIR/fddd-review/scripts/check_drift.sh" specs/<ctx>/coverage.yml`. In CI, pass the checked-out directory of this repository as `FDDD_SKILLS_DIR`.
 
-## テスト
+## Tests
 
 ```bash
 python3 -m unittest discover -s tests
 ```
 
-`tests/test_scripts.py` は各スキルの `scripts/` を一時ディレクトリの固定データで検査し、`tests/test_layout.py` は、各スキルの `name` がディレクトリ名と同じか、`LICENSE.txt` がルートの `LICENSE` と同じ文面か、frontmatter に `license: MIT` があるかを検査する。変更したら通す。
+`tests/test_scripts.py` verifies each skill's `scripts/` against fixture data in temporary directories, and `tests/test_layout.py` checks that each skill's `name` matches its directory name, `LICENSE.txt` matches the root `LICENSE`, frontmatter contains `license: MIT`, every document or template has a `.ja` sibling (and vice versa), and no `SKILL.ja.md` starts with `---`. Run the suite after any change.
 
-## ライセンス
+## License
 
-MIT（[LICENSE](LICENSE)）。各スキルのディレクトリに同じ文面の `LICENSE.txt` を置き、`SKILL.md` の frontmatter に `license: MIT` を書く。
+MIT ([LICENSE](LICENSE)). Place an identical copy of `LICENSE` as `LICENSE.txt` in each skill directory, and include `license: MIT` in `SKILL.md` frontmatter.

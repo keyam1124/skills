@@ -1,20 +1,20 @@
-# Quint 段階的モデリングと coverage.yml 契約
+# Quint Progressive Modeling and `coverage.yml` Contract
 
-## 1. 段階的構築（Progressive Modeling）の順序
+## 1. Progressive Modeling Order
 
-1. **型と定数**: `type` / `const` でドメインの最小集合を定義 → `quint typecheck`
-2. **状態変数と初期化**: `var` と `action init` を定義 → `quint typecheck`
-3. **原子的操作**: ドメインのコマンドと 1 対 1 に対応する `action` と `action step` を定義 → `quint run --max-steps=20 --seed=42` で到達性を確認
-4. **不変条件の検証**: 各 `formal-check` の Claim に対応する `val inv_<性質名>: bool`（例: `inv_no_double_payment`）を定義し、`coverage.yml` の `spec` で Claim ID と対応づける → `scripts/run_quint.sh --mode verify <spec.qnt> <inv_name>` で検査
-5. **反空虚検証**: `scripts/check_mutant.py --file <spec.qnt> --old <text> --new <text> -- <runner...> {spec}` で、元モデルの成功・変異で中身が変わったこと・反例付き `FAIL` を確認し、`specs/<ctx>/evidence/` へログ保存（一時変異ファイルはスクリプトが消す）
-6. **到達性の witness**: 到達できることを示す `wit_<シナリオ>` を定義し、反例が出ることを確認して `witnesses[]` に記録する（§5）
+1. **Types and constants:** Define minimal domain sets with `type` / `const` → `quint typecheck`
+2. **State variables and initialization:** Define `var` and `action init` → `quint typecheck`
+3. **Atomic operations:** Define `action`s and `action step` corresponding 1-to-1 to domain commands → verify reachability with `quint run --max-steps=20 --seed=42`
+4. **Verify invariants:** Define `val inv_<property>: bool` (e.g., `inv_no_double_payment`) for each `formal-check` claim, map it to the Claim ID via `spec` in `coverage.yml` → check with `scripts/run_quint.sh --mode verify <spec.qnt> <inv_name>`
+5. **Anti-vacuity verification:** Use `scripts/check_mutant.py --file <spec.qnt> --old <text> --new <text> -- <runner...> {spec}` to verify baseline pass, mutation diff, and `FAIL` with counterexample, and save the log to `specs/<ctx>/evidence/` (the script deletes the temporary mutant file)
+6. **Reachability witnesses:** Define `wit_<scenario>` demonstrating reachability, confirm it produces a counterexample, and record it in `witnesses[]` (§5)
 
-## 2. `specs/<ctx>/coverage.yml` テンプレート
+## 2. `specs/<ctx>/coverage.yml` Template
 
 ```yaml
 context: <context>
 claims_file: docs/domain/<context>/claims.yml
-# check_drift.sh --sync が保護パスごとの sha256 を記録する
+# check_drift.sh --sync records sha256 per protected path
 synced_digests:
 tool: quint <version>
 protected_paths:
@@ -25,40 +25,40 @@ claims:
   - id: CLM-002
     spec: specs/<context>/model.qnt::inv_no_double_payment
     mode: verify                    # verify | run
-    max_steps: 10                   # 記録した探索上限
-    max_samples: 1000               # run のときだけ
-    seed: 42                        # run のときだけ
-    run_note: "max-steps 15 は 180 秒で INDETERMINATE"  # 試した上限の記録（任意）
+    max_steps: 10                   # recorded exploration bound
+    max_samples: 1000               # only for run
+    seed: 42                        # only for run
+    run_note: "max-steps 15 timed out (INDETERMINATE) at 180s"  # attempted bound note (optional)
     result: PASS                    # PASS | PASS_SIMULATION | FAIL | INDETERMINATE
-    assumptions: 支払いは 1 回だけ記録され、再試行は同じ注文 ID を使う。
-    scenarios: 支払い済みの注文へ再び支払う／別の注文へ支払う。
-    conformance_scope: 実装の decide が支払い済みの注文への支払いを拒否し、記録が増えないことを照合する。
+    assumptions: Payment is recorded only once; retries use the same order ID.
+    scenarios: Paying an already-paid order / paying a different order.
+    conformance_scope: Verify that the implementation decide rejects payment on an already-paid order and does not add a record.
     mutant_evidence: specs/<context>/evidence/CLM-002-mutant.json
     mutant_note: removed already-paid guard
     conformance_test: tests/acceptance.rs::...
-    decision_ref: dec-...           # PASS_SIMULATION のとき必須（人間の了承の参照）
+    decision_ref: dec-...           # required for PASS_SIMULATION (human approval reference)
 witnesses:
   - claim: CLM-002
     spec: specs/<context>/model.qnt::wit_payment_reaches_paid
     mode: verify
     max_steps: 10
-    scenario: 未払いの注文を支払い、支払い済み状態に到達できる。
+    scenario: An unpaid order can be paid and reach the paid state.
     evidence: specs/<context>/evidence/wit_payment_reaches_paid.witness.json
 ```
 
-リポジトリのルートで `<fddd-review>/scripts/check_drift.sh specs/<ctx>/coverage.yml` を実行する（`<fddd-review>` は fddd-review スキルのディレクトリ、`<ctx>` は対象コンテキスト名）。同期するときはスクリプト名の直後に `--sync` を付ける。照合元は `claims_file`。1 つの Claim に複数の不変条件や変異の証拠を対応づけられる。`CLEAN` は Claim ID の網羅、保護対象の内容一致、結果と証拠の完全性を示す。
+Run `<fddd-review>/scripts/check_drift.sh specs/<ctx>/coverage.yml` from the repository root (`<fddd-review>` is the fddd-review skill directory, `<ctx>` is the target context name). To sync, pass `--sync` right after the script name. Claims are checked against `claims_file`. One claim may be mapped to multiple invariants or mutant evidences. `CLEAN` indicates full coverage of Claim IDs, matching contents of protected paths, and complete results and evidence.
 
-## 3. 記録ルール
+## 3. Recording Rules
 
-- `result` は `PASS` / `PASS_SIMULATION` / `FAIL` / `INDETERMINATE` のみ許可する。`PASS` と `PASS_SIMULATION` 以外は未完了として `check_drift.sh` が `INCOMPLETE` を返す。
-- `PASS` / `PASS_SIMULATION` の各 Claim には、`assumptions`・`scenarios`・`conformance_scope`・`max_steps`・`mutant_evidence` を書く。`PASS_SIMULATION` には `decision_ref`（人間の了承の参照）を足す。
-- `mutant_evidence` の JSON は `mutant_killed: true` を持つ。`witnesses[].evidence` の JSON は `status: FAIL` と `violation: true` を持つ。
-- `run` のメモは `run_note` に分け、探索上限は `max_steps`（シミュレーションは `max_samples`・`seed`）へ書く。
-- `protected_paths` の中身が `synced_digests` と異なる場合、`fddd-review`（`<fddd-review>/scripts/check_drift.sh`）が仕様ドリフトとして検出する。実装完了時に `fddd-implement-verify` で `conformance_test` を更新し、`check_drift.sh --sync` で `synced_digests` を再同期する。
+- Only `PASS` / `PASS_SIMULATION` / `FAIL` / `INDETERMINATE` are allowed for `result`. Any value other than `PASS` and `PASS_SIMULATION` causes `check_drift.sh` to report `INCOMPLETE`.
+- Every `PASS` / `PASS_SIMULATION` claim entry must include `assumptions`, `scenarios`, `conformance_scope`, `max_steps`, and `mutant_evidence`. `PASS_SIMULATION` also requires `decision_ref` (reference to human approval).
+- The `mutant_evidence` JSON must contain `mutant_killed: true`. The `witnesses[].evidence` JSON must contain `status: FAIL` and `violation: true`.
+- Put notes on `run` in `run_note`, and record exploration bounds in `max_steps` (plus `max_samples` and `seed` for simulation).
+- When any file in `protected_paths` differs from `synced_digests`, `fddd-review` (`<fddd-review>/scripts/check_drift.sh`) detects it as spec drift. On implementation completion, update `conformance_test` in `fddd-implement-verify` and re-sync `synced_digests` with `check_drift.sh --sync`.
 
-## 4. 証拠の生成スクリプト
+## 4. Evidence Generation Script
 
-モデルの sha256・探索上限・変異内容・検証器の版を 1 つの JSON に残す。スクリプトはリポジトリのルートから実行し、`specs/<ctx>/evidence/` に書く。次の例は注文コンテキストの汎用例である。
+Record the model's sha256, exploration bound, mutation details, and verifier version in a single JSON file. Run the script from the repository root and write to `specs/<ctx>/evidence/`. The example below is a generic example for an order context.
 
 ```python
 import hashlib
@@ -99,28 +99,28 @@ with open(EVIDENCE, "w", encoding="utf-8") as f:
     f.write("\n")
 ```
 
-- 実行ごとに `spec_sha256` を取り直し、モデルを変えた後に古い証拠が残らないようにする。
-- 同名の evidence を上書きするときも、先に結果が期待どおり（`mutant_killed: true`）かを確認する。
-- 到達性の witness も同じ形で `expected: "FAIL (reachable)"` を付け、`status: FAIL` と `violation: true` を確認してから書く。
+- Recompute `spec_sha256` on every run so stale evidence does not remain after modifying the model.
+- Even when overwriting an existing evidence file, first confirm the result matches expectations (`mutant_killed: true`).
+- For reachability witnesses as well, attach `expected: "FAIL (reachable)"` and verify `status: FAIL` and `violation: true` before writing.
 
-## 5. 到達性の witness
+## 5. Reachability Witnesses
 
-到達性は「その業務シナリオに到達できる」ことを主張する。合格の期待値は反例が出ること（`FAIL` + `violation: true`）で、`PASS` は反例が見つからない＝未到達を意味する。
+Reachability asserts that "the given business scenario can be reached." The expected passing outcome is a counterexample (`FAIL` + `violation: true`); `PASS` means no counterexample was found, i.e., unreachable.
 
 ```quint
-// 到達できれば反例になるように、目標条件の否定を不変条件にする。
+// Negate the target condition as an invariant so reaching it produces a counterexample.
 val wit_payment_reaches_paid: bool = not (exists o in orders.keys() {
   status(o) == Paid
 })
 ```
 
-- `scripts/run_quint.sh --mode verify --max-steps <N> <spec.qnt> wit_<シナリオ>` を実行し、`FAIL` + `violation: true` を確認する。
-- evidence は `specs/<ctx>/evidence/wit_<シナリオ>.witness.json` に置き、`status: FAIL`・`violation: true`・`max_steps`・`spec_sha256` を残す。
-- `coverage.yml` の `witnesses[]` に `claim`（到達性を支える `formal-check` Claim）・`scenario`・`max_steps`・`evidence` を記録する。`check_drift.sh` は evidence の `status` と `violation` を検査し、欠落・`PASS`・`INDETERMINATE` を `INCOMPLETE` にする。
-- witness は安全性の `PASS` を置き換えない。同じ Claim の `claims[]` エントリには、不変条件の `PASS` とミュータント殺害証拠を別に残す。
+- Run `scripts/run_quint.sh --mode verify --max-steps <N> <spec.qnt> wit_<scenario>` and confirm `FAIL` + `violation: true`.
+- Save the evidence to `specs/<ctx>/evidence/wit_<scenario>.witness.json` with `status: FAIL`, `violation: true`, `max_steps`, and `spec_sha256`.
+- Record `claim` (the `formal-check` claim backed by reachability), `scenario`, `max_steps`, and `evidence` in `witnesses[]` of `coverage.yml`. `check_drift.sh` checks `status` and `violation` in the evidence and reports missing evidence, `PASS`, or `INDETERMINATE` as `INCOMPLETE`.
+- A witness does not replace safety `PASS`. Keep the invariant's `PASS` and mutant-kill evidence separately in the `claims[]` entry for the same claim.
 
-## 6. 探索上限と打ち切り
+## 6. Exploration Bounds and Cutoffs
 
-- 試した上限は `max_steps`（シミュレーションは `max_samples`・`seed`）に書き、届かなかった上限やタイムアウトは `run_note` に残す。
-- `PASS` は記録した上限の範囲内で違反なしを意味する。上限を超えた範囲の安全性は主張しない。
-- 上限に届く前の打ち切り・タイムアウト・ツール未導入は `INDETERMINATE` とし、合格にしない。
+- Record the attempted bound in `max_steps` (`max_samples` and `seed` for simulation), and note unreached bounds or timeouts in `run_note`.
+- `PASS` means no violations within the recorded bounds; make no safety claims beyond those bounds.
+- Treat cutoffs before reaching the bound, timeouts, or missing tools as `INDETERMINATE` and never as a pass.

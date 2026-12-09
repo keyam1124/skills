@@ -1,12 +1,12 @@
-# 形式検証ツール選定マトリクス
+# Formal Verification Tool Selection Matrix
 
-ツールは互換ではなく「答えられる問い」が異なる。以下の基準で選定し、過剰に重いツールを選ばない。
+Tools are not interchangeable; each answers a different kind of question. Select using the criteria below and avoid choosing an unnecessarily heavy tool.
 
-| 検証したいドメインの問い | 推奨デフォルト | 強み・採用理由 | 避けるべきケース |
+| Domain Question to Verify | Recommended Default | Strengths / Rationale | When to Avoid |
 | --- | --- | --- | --- |
-| 集約ライフサイクル、複数ステップ業務フロー、並行実行・リトライ・冪等性 | **Quint** | TLA+ 意味論を静的型付き・プログラマ親和構文で記述でき、`typecheck → run → verify` まで一貫。 | 厳密な公平性（Fairness）下の複雑な活性証明（→ TLA+）。 |
-| 権限（RBAC）、所有権、マルチテナント、画面遷移、構造・関係制約 | **Alloy 6** | 関係論理がネイティブ。小スコープ（要素 3〜5）で構造バグの反例を高速発見。 | 時間的な並行インターリービングや公平性制約。 |
-| 公平性を伴う活性（Liveness：「いつか必ず完了する」） | **TLA+ / TLC** | 弱公平性・強公平性の検証実績が豊富。まず Quint で安全性を固め必要時のみ移行。 | 単純な安全性や自然言語からの一発生成。 |
-| 単一の純粋述語・条件分岐・設定整合・新旧ロジック等価性 | **Z3（SMT）** | 状態機械モデルを書かずに充足可能性・等価性を直接判定できる。 | 複数ステップの状態遷移・時相性質。 |
-| 逐次アルゴリズムや実装コード自体の検証 | **Dafny / Verus (Rust)** | Z3 自動証明の恩恵が大きく実装検証の成功率が高い。 | 設計段階の抽象モデル探索。 |
-| サイズ無制限の全称命題・代数的法則・用語集循環定義防止 | **Lean 4** | 境界に依存しない普遍証明が可能。`sorry`・非標準公理ゼロを機械監査する。 | 有界モデル検査で十分済む状態バグ探索。 |
+| Aggregate lifecycles, multi-step business flows, concurrency, retries, idempotency | **Quint** | Expresses TLA+ semantics in a statically typed, programmer-friendly syntax with a seamless `typecheck → run → verify` workflow. | Complex liveness proofs under strict fairness (→ TLA+). |
+| Permissions (RBAC), ownership, multi-tenancy, screen transitions, structural/relational constraints | **Alloy 6** | Native relational logic; quickly finds structural bug counterexamples in small scopes (3–5 elements). | Temporal concurrent interleavings or fairness constraints. |
+| Liveness under fairness ("eventually always completes") | **TLA+ / TLC** | Strong track record for weak and strong fairness verification. Establish safety in Quint first and migrate only when needed. | Simple safety properties or one-shot generation from natural language. |
+| Single pure predicates, conditional branches, config consistency, equivalence of old vs. new logic | **Z3 (SMT)** | Directly decides satisfiability or equivalence without writing a state-machine model. | Multi-step state transitions or temporal properties. |
+| Sequential algorithms or implementation code itself | **Dafny / Verus (Rust)** | Benefits heavily from Z3 proof automation with high success rates for implementation verification. | Exploring abstract models at design time. |
+| Unbounded universal quantification, algebraic laws, preventing cyclic glossary definitions | **Lean 4** | Enables universal proofs independent of bounds; machine-audits zero `sorry` and zero non-standard axioms. | Searching for state bugs where bounded model checking suffices. |

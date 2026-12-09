@@ -1,16 +1,16 @@
-# PBT × EBT ハイブリッド検証・Golden 互換性・適合性確認
+# PBT × EBT Hybrid Verification, Golden Compatibility, and Conformance Checking
 
-## 1. 役割分担
+## 1. Division of Roles
 
-| テスト種別 | 何を守るか | 書き方の基準 |
+| Test Kind | What It Protects | Authoring Standard |
 | --- | --- | --- |
-| **PBT**（`proptest` 等） | 任意の入力・イベント列に対する不変条件 | 「任意のイベント列で `fold` が panic しない」「`decide` が返したイベントを `evolve` しても不整合が増えない」等をランダム生成で検証 |
-| **EBT**（受け入れ・単体） | 業務シナリオ・境界値・形式検証で見つけた反例 | 固定 ID・固定時刻・I/O ゼロで、期待状態とエラーバリアントを 1 対 1 で固定 |
-| **Golden テスト** | 永続化フォーマット・API スキーマの後方互換 | 固定 fixture を読み込み → 投影・状態検証 → 再シリアライズして元ファイルとバイト完全一致を確認 |
-| **シェルテスト** | 永続化・並行書き込み・外部 I/O の作用 | 一時ディレクトリやテスト用の保存先で、並行書き込みや障害からの復旧など作用そのものを検証 |
+| **PBT** (`proptest`, etc.) | Invariants over arbitrary inputs and event sequences | Verify with generated inputs that e.g. `fold` never panics on any event sequence and `evolve` after `decide` never introduces inconsistency |
+| **EBT** (acceptance / unit) | Business scenarios, boundary values, and counterexamples found in formal verification | Fixed IDs, fixed timestamps, zero I/O, pinning expected state and error variants 1-to-1 |
+| **Golden tests** | Backward compatibility of persistence formats and API schemas | Load fixed fixture → verify projection/state → re-serialize and assert byte-for-byte equality with the original file |
+| **Shell tests** | Persistence, concurrent writes, and external I/O effects | Verify actual side effects—concurrent writes, recovery from failures, etc.—against temporary directories or test stores |
 
-## 2. 適合性検証（仕様と実装の接続）
+## 2. Conformance Verification (Connecting Specs and Implementation)
 
-- **遷移の一致**: モデルが出力したトレースを同じ初期状態から実装で再生し、各時点の受理・拒否と次状態を照合する。比較できる状態と操作の範囲を示す。
-- **性質の一致**: モデルの内部ステップを直接操作できない I/O 境界では、モデルで到達可能なシナリオを実ファイルなどで再現し、外から観測できる同じ不変条件を検査する。例えば二重支払いの禁止では「支払済みの注文への支払いが拒否され、記録も増えない」を照合する。保証範囲は検査したシナリオと性質に限る。
-- 仕様変更時は同じ PR でテストと golden fixture（必要時）を更新する。
+- **Transition matching:** Replay traces emitted by the model against the implementation from the same initial state, checking accept/reject outcomes and next state at each step. Document the scope of states and operations compared.
+- **Property matching:** Across I/O boundaries where internal model steps cannot be driven directly, reproduce scenarios reachable in the model against real files or stores and check the same externally observable invariants. For example, for prohibiting double payment, verify that "paying an already-paid order is rejected and recorded payments do not increase." The guarantee covers only the tested scenarios and properties.
+- Update tests and golden fixtures (when needed) in the same PR whenever the specification changes.

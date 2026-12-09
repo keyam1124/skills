@@ -1,77 +1,77 @@
 ---
 name: review-policy
 license: MIT
-description: 変更を統合する前に、独立レビューの要否・深度（D/L/M/H）・回数上限を決め、軽量ブリーフでレビューを依頼し、返却された指摘の評価と再レビュー可否を判断するときに使う。独立レビューの依頼前、指摘対応後の再レビュー判断、ブロッキング基準や非目標（non_goals）の整理で発火。コード編集、通常の実装、単独の文章校正には使わない。
+description: Before integrating changes, decide whether an independent review is needed, its depth (D/L/M/H), and round cap, request review with a lightweight brief, and evaluate returned findings and re-review eligibility. Triggers before requesting an independent review, when deciding whether to re-review after addressing findings, or when organizing blocking criteria and non_goals. Do not use for code editing, ordinary implementation, or standalone copyediting.
 ---
 
-# 独立レビュー運用ポリシー（深度・回数上限・再確認範囲）
+# Independent Review Policy (Depth, Round Cap, and Re-Verification Scope)
 
-変更の統合前に行う独立レビューの要否・深度・回数上限・依頼ブリーフ・再確認の打ち切り判断を扱う。取りまとめ役（依頼側）が対象範囲・深度・前提・検証済み証拠を固定して読み取り専用の独立レビュアーへ渡し、レビュアーは [指摘の評価と再確認範囲](references/finding-evaluation.md) に従って判定を返す。プロジェクト固有のレビュー・監査スキルがある場合は、その観点と本ポリシーの深度・回数上限・ブロッキング基準を併用する。
+Covers whether an independent pre-integration review is required, its depth, round cap, request brief, and when to stop re-verification. The coordinator (requester) fixes the scope, depth, assumptions, and verified evidence and passes them to a read-only independent reviewer; the reviewer returns a verdict following [Finding Evaluation and Re-Verification Scope](references/finding-evaluation.md). When a project-specific review or audit skill exists, combine its checklist angles with this policy's depth, round cap, and blocking criteria.
 
-## レビュー深度と回数上限
+## Review Depth and Round Cap
 
-レビューの要否と深さは、ファイルの種類ではなく「変更が壊し得る範囲」で決める。次の順で評価し、最初に当てはまった深度を採用する。
+Determine review necessity and depth by "what the change can break," not by file type. Evaluate in order and adopt the first matching depth:
 
-1. 永続データの書き込み・移行・削除・互換性破壊、認証・権限・外部送信・安全境界、保護された不変条件や形式検証対象、または検証仕組み・ルール（CI・lint・hook・権限設定・評価基準・保護テスト）の変更に触れる → **H**
-2. 文書化された既定値・出力契約・公開 API/CLI 契約が変わる、複数モジュール・複数画面の整合が要る、または影響範囲を説明できない → **M**
-3. 既存契約・既定動作・既存状態遷移を変えない追加機能・読取専用機能・プロトタイプ、または既存テストもしくは追加テストで変更部分と既定動作を検出できる局所バグ修正 → **L**
-4. 意味・契約・受入条件を変えない恒久文書の文言・構成のみ → **D**
+1. Touches persistent data writes, migrations, deletions, or compatibility breaks; authentication, permissions, outbound transmission, or security boundaries; protected invariants or formal verification targets; or changes to verification mechanisms or rules (CI, lint, hooks, permission settings, evaluation criteria, protected tests) → **H**
+2. Changes documented defaults, output contracts, or public API/CLI contracts; requires alignment across multiple modules or screens; or impact scope cannot be explained → **M**
+3. Adds additive features, read-only features, or prototypes without altering existing contracts, default behavior, or existing state transitions; or localized bug fixes whose modified behavior and default behavior are covered by existing or added tests → **L**
+4. Wording or structure changes only in evergreen documentation without changing meaning, contracts, or acceptance criteria → **D**
 
-| 深度 | 実施する独立レビュー | 回数上限（初回＋再確認） | 最終統合の決裁 |
+| Depth | Independent Review Conducted | Round Cap (Initial + Re-Check) | Final Integration Sign-Off |
 | --- | --- | --- | --- |
-| **D** | 独立ドキュメントレビュー | 初回＋修正確認 1 回まで（**最大 2 回**） | 独立レビュー承認で完了 |
-| **L** | 独立コードレビュー（文書変更を含む場合は文書確認を併用） | 初回＋修正確認 1 回まで（**最大 2 回**） | 独立レビュー承認で完了 |
-| **M** | 独立コードレビュー（文書変更を含む場合は文書確認を併用） | 初回＋修正確認 2 回まで（**最大 3 回**） | 独立レビュー承認で完了（高リスク未確認が残る場合は人間判断） |
-| **H** | 独立コードレビュー（文書変更を含む場合は文書確認を併用） | 初回＋修正確認 2 回まで（**最大 3 回**。4 回目は人間承認） | **人間決裁必須**（レビュアーはリスク・根拠・確認範囲を整理して返す） |
+| **D** | Independent doc review | Initial + 1 fix check (**max 2 rounds**) | Complete upon independent review approval |
+| **L** | Independent code review (paired with doc check if docs changed) | Initial + 1 fix check (**max 2 rounds**) | Complete upon independent review approval |
+| **M** | Independent code review (paired with doc check if docs changed) | Initial + 2 fix checks (**max 3 rounds**) | Complete upon independent review approval (human decision if high-risk unconfirmed items remain) |
+| **H** | Independent code review (paired with doc check if docs changed) | Initial + 2 fix checks (**max 3 rounds**; round 4 requires human approval) | **Human sign-off required** (reviewer returns summarized risks, evidence, and checked scope) |
 
-補足規則：
-- 永続データの読み取り専用の追加機能は、手順 1 の H に含めない（権限・安全境界・互換性破壊に当たる場合だけ H とする）。
-- 文書だけの変更でも、意味・契約・受入条件を変える場合は D にせず M 以上とし、検証ルールや運用基準の変更は H とする。
-- 局所バグ修正であっても、テストで変更部分と既定動作を検出できない場合は M とする。
-- 深度と選定理由、およびレビューを省略する場合はその理由を依頼ブリーフまたはプロジェクトのタスク・判断記録先へ残す。
+Additional rules:
+- Read-only additive features over persistent data do not fall under H in step 1 (assign H only if they touch permissions, security boundaries, or compatibility breaks).
+- Even for doc-only changes, assign M or higher if meaning, contracts, or acceptance criteria change, and assign H for changes to verification rules or operating standards.
+- Even for a localized bug fix, assign M if tests cannot detect both the modified behavior and default behavior.
+- Record the depth, selection rationale—and when omitting review, the omission rationale—in the request brief or the project's task/decision record destination.
 
-## 回数上限・停滞検知・エスカレーション
+## Round Caps, Stall Detection, and Escalation
 
-- 回数は対象候補（レビューに提出したリビジョン）の数で通算する。指摘 ID やコミット SHA が変わっても同じ系列として数える。
-- 深度を上位へ引き上げた場合もそれまでの回数は通算し、上限値だけ新しい深度の値へ更新する。回数の消費だけを理由に深度を上げず、またレビュー開始後に深度を引き下げない。
-- 停滞検知の単位は **「対象コミット SHA ＋ 要件・ブリーフの版」** とする。同じ候補のまま、あるいは新しい修正証拠（コミット差分・テスト結果など）がない状態では再依頼しない。
-- 同じブロッキング指摘が残る場合は再依頼を繰り返さず、原因と再現証拠を揃えてから再依頼する。原因が要件・仕様の曖昧さや矛盾にある場合は実装修正ループへ戻さず、要件を確定するか人間判断へ渡す。
-- 機械判定できる制約（必須チェック・回数記録・保護パス変更検知など）は、プロジェクトの CI・hook・記録仕組みと併用して強制する。
-- 上限に達した時点で未解決のブロッキング指摘が残っている場合：
-  - **H**: 4 回目の実施または方針判断を人間へ申請する。
-  - **D / L / M**: 上位深度の条件を満たすなら深度を引き上げるか、未解決を残して止めて人間判断へ渡す。
-- 総合判定が「承認」または「人間決裁待ち」（[指摘の評価と再確認範囲](references/finding-evaluation.md) 第 2 節）となればレビューの修正ループを閉じ、人間決裁待ちの場合は確認済み範囲・残余リスク・根拠を人間へ引き渡す。
+- Count rounds by the number of candidate revisions submitted for review. Keep counting in the same sequence even if finding IDs or commit SHAs change.
+- When escalating depth upward, carry over rounds already consumed and update only the cap to the new depth's cap. Never raise depth solely because rounds are running out, and never lower depth after a review starts.
+- The unit of stall detection is **"target commit SHA + requirement/brief version."** Do not re-request review on the same candidate or without new fix evidence (such as a commit diff or test results).
+- When the same blocking finding persists, do not repeatedly re-request review; gather the root cause and reproduction evidence first. When the cause is ambiguity or contradiction in requirements or specs, do not send it back to an implementation fix loop—finalize the requirement or escalate to a human decision.
+- Enforce mechanically checkable constraints (required checks, round logging, protected-path change detection, etc.) together with the project's CI, hooks, and recording mechanisms.
+- When unresolved blocking findings remain upon reaching the cap:
+  - **H**: Request human approval for a 4th round or a policy decision.
+  - **D / L / M**: Either raise depth if a higher-depth condition applies, or stop with unresolved items intact and escalate to a human decision.
+- Once the overall verdict is "Approved" or "Pending Human Decision" ([Finding Evaluation and Re-Verification Scope](references/finding-evaluation.md) Section 2), close the review fix loop; if Pending Human Decision, hand off the checked scope, residual risks, and evidence to the human.
 
-## 依頼ブリーフ
+## Request Brief
 
-深度 D では対象ファイル一覧（2 回目は前回の指摘一覧と修正箇所）を独立レビュアーへ渡す。深度 L / M / H の依頼では、次の項目を軽量なテキストブリーフにまとめて渡す。
+For depth D, pass the list of target files to the independent reviewer (and for round 2, the prior findings and modified locations). For depths L / M / H, summarize the following items in a lightweight text brief:
 
 ```markdown
-- 対象: <task_id または変更名> / <base>..<candidate SHA>（未コミット差分なし）
-- 深度 / ラウンド: <L | M | H>（理由: <判定条件>） / Round <index> of <cap> / 要件版: <spec/brief version>
-- 完了条件・影響境界: <守るべき契約・不変条件・対象境界>
-- 前提・非目標（non_goals）: <今回扱わない前提・入力・変更禁止パス>
-- 実施済み機械検証: <対象コミット SHA、実行コマンド、終了コード・生ログまたは CI 参照。未実施があれば明記>
-- 動作証跡（挙動・UI 変更時）: <シナリオ実行結果・コマンド出力・画面確認等>
-- 適用ルール: <リポジトリ内の `references/finding-evaluation.md` の実パス（別コンテキストから読めない環境では該当本文）>
-- （2 回目以降）前回ブロッキング指摘への対応:
-  - <指摘要約>: <修正済み（修正コミット・証拠） / 見送り・異議の主張（根拠・該当契約）>
+- Target: <task_id or change name> / <base>..<candidate SHA> (no uncommitted diff)
+- Depth / Round: <L | M | H> (reason: <matching criterion>) / Round <index> of <cap> / Spec version: <spec/brief version>
+- Acceptance criteria & impact boundary: <contracts, invariants, and boundaries to preserve>
+- Assumptions & non_goals: <assumptions, inputs, and paths excluded from modification>
+- Executed mechanical checks: <target commit SHA, commands run, exit codes and raw logs or CI link; state any unexecuted checks>
+- Runtime evidence (on behavior / UI changes): <scenario execution results, command output, visual checks, etc.>
+- Applicable rules: <actual repo path to `references/finding-evaluation.md` (or inline text if an isolated context cannot read it)>
+- (Round 2+) Response to prior blocking findings:
+  - <finding summary>: <Fixed (fix commit / evidence) | Deferred / Disputed (evidence / relevant contract)>
 ```
 
-## 役割分担
+## Division of Roles
 
-- **取りまとめ役（依頼側）:**
-  - 影響範囲が過大な変更は、レビュー可能な単位へ分割してから提出する。
-  - 依頼前に対象コミットを確定し、プロジェクトの機械検証（テスト・静的解析・リンター・ビルド・契約検査など）を実行して、提出コミット SHA と一致する実行証拠（終了コード・生ログまたは CI 参照）と、挙動・UI 変更時の動作証跡をブリーフへ載せる。
-  - 独立レビュアーには、可能であれば実装役と **別系統のモデル** を使う。
-  - 返却された指摘をブロッキング有無と原因区分で仕分けする。要件・仕様起因の差し戻しは実装ループへ戻さず要件確定または人間判断へ回す。非ブロッキング指摘（`Medium` / `Low`）は修正するか、見送り理由（必要なら後続タスク起票）を記録して完了し、非ブロッキング対応のためだけに再レビューを増やさない。
-- **独立レビュアー:**
-  - 実装セッションの会話履歴を引き継がない読み取り専用の独立コンテキストで対象範囲とブリーフを読み、[指摘の評価と再確認範囲](references/finding-evaluation.md) に従って判定・出力制御・再確認範囲を適用する。
-  - 依頼ブリーフの要約より実差分と実行証拠を優先して確認し、深度 H では自動承認せず、確認済み範囲・残余リスク・根拠を整理して人間決裁へ渡す。
-  - プロジェクトに専用の文書監査手順がある場合の深度 D はその出力形式に従い、2 回目は前回指摘の修正箇所と参照先だけを再確認する。
+- **Coordinator (Requester):**
+  - Split oversized changes into reviewable units before submitting.
+  - Lock in the target commit before requesting review, run the project's mechanical checks (tests, static analysis, linters, builds, contract checks, etc.), and attach execution evidence matching the submitted commit SHA (exit codes, raw logs, or CI references) plus runtime evidence for behavior/UI changes in the brief.
+  - For the independent reviewer, use a **different model family** from the implementer whenever possible.
+  - Triage returned findings by blocking status and cause category. Do not send requirement/spec-caused returns back to the implementation loop; route them to requirement finalization or human decision. For non-blocking findings (`Medium` / `Low`), either fix them or record the deferral reason (opening a follow-up task if needed) and finish—never add extra review rounds solely for non-blocking fixes.
+- **Independent Reviewer:**
+  - Read the target scope and brief in a read-only isolated context that does not inherit the implementation session's conversation history, and apply verdict, output-control, and re-verification rules per [Finding Evaluation and Re-Verification Scope](references/finding-evaluation.md).
+  - Prioritize checking the actual diff and execution evidence over summaries in the request brief; at depth H, never auto-approve—organize the checked scope, residual risks, and evidence for human sign-off.
+  - At depth D when the project has a dedicated documentation audit procedure, follow its output format, and on round 2 re-check only the locations edited for prior findings and their references.
 
-## フィードバック還元と棚卸し
+## Feedback Loop and Pruning
 
-- 同じ種のブロッキング指摘が繰り返される場合は、都度の修正で終わらせず、静的検査・テスト・契約への昇格候補として記録する（ルールやスキルの変更反映は人間が承認する）。
-- `rejected`（誤検知・重複・スコープ外など）や不要なエスカレーションが蓄積した観点は、[指摘の評価と再確認範囲](references/finding-evaluation.md) の重要度・出力制御・ブロッキング判定基準や、深度判定条件・プロジェクト固有のレビュー観点を見直す。
-- モデル更新時や定期的に、ラウンド数・誤検知率・上限到達率・見逃しを振り返り、過剰になったレビュー手順は人間判断で削る。
+- When the same kind of blocking finding recurs repeatedly, do not stop at ad-hoc fixes; record it as a candidate for promotion into static checks, tests, or contracts (changes to rules or skills require human approval).
+- When `rejected` findings (false positives, duplicates, out-of-scope, etc.) or unnecessary escalations accumulate on a given angle, revise severity, output-control, and blocking criteria in [Finding Evaluation and Re-Verification Scope](references/finding-evaluation.md), or depth criteria and project-specific review angles.
+- At model updates or periodic reviews, examine round counts, false-positive rates, cap-hit rates, and misses, and prune overly burdensome review steps by human decision.

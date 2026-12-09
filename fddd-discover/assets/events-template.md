@@ -2,20 +2,20 @@
 
 ## Write Side (Commands → Events)
 
-イベントが存在しないコンテキストの場合は「該当なし（理由）」と明記する。
+State `N/A (<reason>)` if the context has no events.
 
-| Command (命令形) | Precondition / State | Past-Tense Event (過去形) | Failure Cases |
+| Command (Imperative) | Precondition / State | Past-Tense Event (Past Tense) | Failure Cases |
 | --- | --- | --- | --- |
 | `<DoSomething>` | `<Open>` | `<SomethingDone>` | `<ErrorCase>` |
 
 ## Read Side (Derived Views)
-- `<ViewName>`: <入力と導出内容>
+- `<ViewName>`: <inputs and derived output>
 
-## Hotspots (未解決の論点・仮採用)
+## Hotspots (Open Issues & Assumptions)
 
-プロジェクトに専用の判断記録先（ADR・issue・判断記録用のコマンド等）がある場合は `blocking` な論点をそちらに記録し、ここには ID 参照のみ残す。Severity は `blocking`（大手戻り・外部契約に関わるため事前確認必須）/ `assumption`（推奨案を仮採用して進行・最終報告で提示）/ `resolved`（解決済み）。
+If the project has a dedicated decision record destination (ADR, issue, decision-recording command, etc.), record `blocking` issues there and leave only the ID reference here. Severity is `blocking` (involves major rework or external contracts; requires upfront confirmation) / `assumption` (recommended option provisionally adopted to proceed; presented in the final report) / `resolved`.
 
-| Hotspot ID | Severity | Topic & Options (案A vs 案B / 推奨) | Impact | Decision Ref |
+| Hotspot ID | Severity | Topic & Options (Option A vs Option B / Recommended) | Impact | Decision Ref |
 | --- | --- | --- | --- | --- |
-| `HS-001` | `blocking` | `[確認必要]` <論点と両論・推奨> | <影響範囲> | `-` |
-| `HS-002` | `assumption` | `[仮採用]` <採用した既定案と理由> | <影響範囲> | `-` |
+| `HS-001` | `blocking` | `[確認必要]` <issue, options, and recommendation> | <impact scope> | `-` |
+| `HS-002` | `assumption` | `[仮採用]` <adopted default option and rationale> | <impact scope> | `-` |

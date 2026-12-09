@@ -2,28 +2,28 @@
 name: fresh-doc-audit
 license: MIT
 context: fork
-description: SKILL.md・AGENTS.md・CLAUDE.md・README・docs/ などの恒久文書や指示書を作成・編集・更新した直後の完了前チェックとして必ず使用し、明示的なドキュメントレビュー依頼時にも使用する。会話履歴を持たない独立コンテキスト（初見読者）で監査し、存在しない機能への否定言及、過去の版やチャット履歴に依存する差分表現、手順書への却下理由の混入、スキーマ・スクリプトとの重複や矛盾を検出する。ドキュメントの新規作成・書き換え・仕様反映・スキル整備・README 更新の完了前、および「初見読者レビュー」「現在形チェック」「ドキュメント監査」「fresh-doc-audit」等で発火。コードのみの修正、単なる質問応答、CHANGELOG 等の履歴ファイル更新には使わない。
+description: Always use as a pre-completion check immediately after creating, editing, or updating evergreen documentation or instructions such as SKILL.md, AGENTS.md, CLAUDE.md, README, or docs/, and also on explicit documentation review requests. Audits in an isolated context with no conversation history (first-time reader) to detect negative references to nonexistent features, delta phrasing tied to prior versions or chat history, rejected rationale inside procedural docs, and duplication or contradiction with schemas and scripts. Triggers before completing creation, rewrites, spec updates, skill maintenance, or README updates, and on "first-time reader review", "present-tense check", "doc audit", "fresh-doc-audit", "初見読者レビュー", "現在形チェック", "ドキュメント監査", etc. Do not use for code-only edits, simple Q&A, or updating history files such as CHANGELOG.
 ---
 
-# 初見読者・現在形（State-only）監査
+# First-Time Reader / State-Only Audit
 
-恒久文書や指示書を作成・編集した直後の完了前チェック、およびドキュメント監査依頼時に実行する。編集セッションの会話履歴（知識の呪い）を物理的に遮断するため、**読み取り専用権限の独立コンテキスト（サブエージェント）** で起動する（Claude Code は `context: fork`、Codex 等は会話履歴を渡さない読み取り専用の独立タスクとして起動）。このスキル自体はファイルを編集せず、対象ファイルと参照先（テンプレート・スクリプト・実コード）だけを読んで監査レポートを返し、指摘があれば呼び出し元で修正してから完了報告する。
+Run as a pre-completion check immediately after creating or editing evergreen documentation or instructions, and when a documentation audit is requested. To physically cut off the editing session's conversation history (the curse of knowledge), launch in a **read-only isolated context (subagent)** (in Claude Code via `context: fork`; in Codex and other harnesses as a read-only isolated task without passing conversation history). This skill itself does not edit files; it reads only the target files and their references (templates, scripts, actual code) and returns an audit report, so the caller fixes any findings before reporting completion.
 
-## 監査対象と前提
+## Audit Scope and Assumptions
 
-- **対象**: `SKILL.md`・`AGENTS.md`・`CLAUDE.md`・`README*`・`docs/`・コードコメントなど、初見の人間や AI が現在の仕様として読む恒久文書。
-- **対象外（履歴・却下理由の正当な置き場）**: `CHANGELOG*`、ADR・設計判断記録、コミット履歴・PR 説明。
+- **In scope:** Evergreen documentation that first-time human or AI readers treat as current specification, such as `SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `README*`, `docs/`, and code comments.
+- **Out of scope (legitimate places for history and rejected rationale):** `CHANGELOG*`, ADRs / decision records, commit history, and PR descriptions.
 
-## 監査手順
+## Audit Procedure
 
-1. **機械スキャン（候補抽出）**:
-   - 本スキルディレクトリ基準で `scripts/scan_delta.sh <対象パス...>` を実行し、Markdown（`*.md`）内の差分語彙や削除済み機能への否定言及の候補を洗い出す（既定で `CHANGELOG*.md` は除外。追加除外は `--exclude <glob>`、全件検査は `--all` を使い、コードコメントは手順 2 で直接精読する）。終了コードが非ゼロの場合はパス誤り等の監査不能状態として報告する。
-2. **初見読者としての精読（4 観点）**:
-   対象ファイルと、そこから参照されるテンプレート（`assets/`）・検査スクリプト（`scripts/`）・実コードを読み、以下を点検する：
-   - **観点 1（存在しない要素への否定言及）**: テンプレート・スクリプト・コードに存在しない欄や手順を名指しして否定していないか。
-   - **観点 2（会話履歴・過去の版に依存する差分表現）**: 現在の振る舞いではなく変更差分として書かれており、初見の読者が前提を補えない表現がないか。
-   - **観点 3（手順書への却下理由の混入）**: 実行手順や出力契約を書くファイル（`SKILL.md` 等）に、不採用案の理由や弁明が紛れ込んでいないか（却下理由は設計判断記録やコミット履歴へ隔離する）。
-   - **観点 4（一次情報との重複・矛盾）**: テンプレートや検査スクリプトが定義・強制しているフィールド名・ステータス・終了コードと重複または矛盾する記述が残っていないか。
-3. **レポート出力形式**:
-   - 指摘がない場合は `CLEAN` と監査対象ファイル一覧を簡潔に返す。
-   - 指摘がある場合は、各項目に **ファイルパス・行番号**、**該当箇所の引用**、**観点（1〜4）**、**初見読者／AI にとっての悪影響**、**肯定形・現在形での具体的な書き換え案（または削除案）** を明記する。
+1. **Automated scan (candidate extraction):**
+   - Run `scripts/scan_delta.sh <target-path...>` relative to this skill's directory to surface candidates for delta phrasing and negative references to removed features in Markdown (`*.md`) files (`CHANGELOG*.md` is excluded by default; use `--exclude <glob>` for extra exclusions or `--all` to scan everything, and inspect code comments directly in step 2). If the exit code is non-zero, report an unrunnable audit state (e.g., bad path).
+2. **Close reading as a first-time reader (4 angles):**
+   Read the target files along with any referenced templates (`assets/`), check scripts (`scripts/`), and actual code, and inspect:
+   - **Angle 1 (Negative references to nonexistent elements):** Does the text name and negate fields or steps that do not exist in templates, scripts, or code?
+   - **Angle 2 (Delta phrasing tied to conversation history or prior versions):** Are there expressions written as diffs from a past state rather than current behavior, leaving first-time readers unable to fill in the missing premise?
+   - **Angle 3 (Rejected rationale inside procedural docs):** Do files specifying execution steps or output contracts (`SKILL.md`, etc.) include rationales or apologies for unchosen options? (Isolate rejected rationale in design decision records or commit history.)
+   - **Angle 4 (Duplication or contradiction with primary sources):** Does any text duplicate or contradict field names, statuses, or exit codes defined and enforced by templates or check scripts?
+3. **Report output format:**
+   - If there are no findings, concisely return `CLEAN` and the list of audited files.
+   - If there are findings, include for each item: **File path and line number**, **Quoted passage**, **Angle (1–4)**, **Impact on a first-time reader / AI**, and **Concrete rewrite (or deletion) in affirmative present tense**.

@@ -1,25 +1,25 @@
-# Bounded Context・物理境界・仕様ドリフト 監査チェックリスト
+# Bounded Context, Physical Boundaries, and Specification Drift Audit Checklist
 
-## Functional Core / Imperative Shell と Bounded Context
+## Functional Core / Imperative Shell and Bounded Contexts
 
-- [ ] コアディレクトリに時刻・乱数・ID 生成・ファイル・ネットワーク・環境変数・プロセス・標準出力が混入していないか
-- [ ] 時刻・ID・読込結果がトレイト注入（1 実装の `trait Repository` / `Clock` 等）でなく引数で渡されているか
-- [ ] Bounded Context の単位で純粋コアのディレクトリが切られ、純粋な導出モデル（読み取り用のビュー等）がコア外に浮いていないか
-- [ ] I/O シェル操作がシェル用ディレクトリ（`adapters/` 等）に集約され、トップレベルに宙ぶらりんなファイルや `*Service` / `*Manager` が置かれていないか
-- [ ] 依存の向きが「シェル → 純粋コア」の一方向であり、依存の向きを機械検査するテスト（Rust なら `cargo metadata` で crate 依存を見るもの等）があれば通過し、なければ import を確認したか
+- [ ] Is the core directory free of time, randomness, ID generation, files, networking, environment variables, processes, and stdout?
+- [ ] Are timestamps, IDs, and loaded data passed as arguments rather than injected via traits (single-implementation `trait Repository` / `Clock`, etc.)?
+- [ ] Are pure core directories partitioned by Bounded Context, with no pure derived models (such as read views) floating outside the core?
+- [ ] Are I/O shell operations consolidated in a shell directory (`adapters/`, etc.), with no stray top-level files or `*Service` / `*Manager` types?
+- [ ] Is dependency direction strictly one-way (`shell -> pure core`), verified by an automated dependency-direction test if one exists (e.g., checking crate dependencies via `cargo metadata` in Rust), or by inspecting imports otherwise?
 
-## 仕様ドリフト・ゴールポストずらし・外部契約
+## Specification Drift, Goalpost Moving, and External Contracts
 
-- [ ] 仕様ドリフトを次の両方の差分で確認したか（未ステージの変更だけを見ない）
-  - `git diff <base-ref>...HEAD -- docs/domain/`（分岐後にコミットされた変更）
-  - `git diff HEAD -- docs/domain/`（作業ツリーの未コミット変更）
-- [ ] 上の差分で、既存の Claim が無断で削除・緩和されていないか、`formal-check` が無断で格下げされていないか
-- [ ] `events.md` の `assumption`（仮採用）に、本来 `blocking` とすべき大手戻り論点や外部契約変更が紛れ込んでいないか
-- [ ] `check_drift.sh` が `protected_paths` の中身の変化（`synced_digests` との不一致）を報告する場合、再検証と `check_drift.sh --sync` による `synced_digests` の更新が行われているか
-- [ ] 永続化・API・CLI の外部契約が壊れておらず、golden ラウンドトリップテストが通過しているか
-- [ ] 利用者向け操作が変わった場合、README やドキュメントのコマンド例が実コードと一致しているか
+- [ ] Was specification drift checked across both diffs (never inspect only unstaged changes)?
+  - `git diff <base-ref>...HEAD -- docs/domain/` (changes committed since branching)
+  - `git diff HEAD -- docs/domain/` (uncommitted changes in the working tree)
+- [ ] In the diffs above, were any existing claims silently deleted or relaxed, or any `formal-check` silently downgraded?
+- [ ] Do `assumption` entries in `events.md` hide any high-rework issues or external contract changes that should have been `blocking`?
+- [ ] When `check_drift.sh` reports changes in `protected_paths` (mismatch with `synced_digests`), were re-verification and `synced_digests` updates via `check_drift.sh --sync` performed?
+- [ ] Are external contracts (persistence, API, CLI) intact and passing golden round-trip tests?
+- [ ] When user-facing operations changed, do command examples in the README and documentation match the actual code?
 
-## 検証用ファイルの変更
+## Changes to Verification Files
 
-- [ ] `audit.sh --diff` の `VERIFY-FILES` に載ったゲートスクリプト・`coverage.yml`・`claims.yml`・fixture・golden・テストの変更を列挙したか
-- [ ] 各変更が今回の依頼に必要で、検証を弱めていないか（除外の追加、上限の引き下げ、証拠の削除は High 以上）
+- [ ] Are all changed gate scripts, `coverage.yml`, `claims.yml`, fixtures, goldens, and tests listed in `audit.sh --diff`'s `VERIFY-FILES` enumerated?
+- [ ] Is every change necessary for the current request and free of verification weakening (added exclusions, lowered bounds, or deleted evidence are High or above)?

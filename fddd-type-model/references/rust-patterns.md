@@ -1,16 +1,16 @@
-# Rust 型モデリング具体パターン
+# Concrete Rust Type Modeling Patterns
 
-## 目次
-1. newtype とスマートコンストラクタ（serde 境界込み）
-2. 状態 enum と直和型
-3. 2 層コマンド・CommandState・ペイロード共有
-4. Result 合成（ROP）とエラー型
-5. やりすぎの例
-6. 型工程のスタブ
+## Contents
+1. Newtypes and Smart Constructors (with serde Boundary)
+2. State Enums and Sum Types
+3. Two-Layer Commands, CommandState, and Payload Sharing
+4. Result Composition (ROP) and Error Types
+5. Examples of Over-Engineering
+6. Stubs in the Type-First Phase
 
 ---
 
-## 1. newtype とスマートコンストラクタ
+## 1. Newtypes and Smart Constructors
 
 ```rust
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -27,10 +27,10 @@ impl Sku {
 }
 ```
 
-- `try_from` / `into` により JSON 表現は素の文字列のまま互換を維持できる。
-- `Deref<Target = str>` は付けない（`String` との取り違え防止）。
+- Using `try_from` / `into` preserves plain-string compatibility in JSON representations.
+- Do not implement `Deref<Target = str>` (prevents accidental confusion with `String`).
 
-## 2. 状態 enum と直和型
+## 2. State Enums and Sum Types
 
 ```rust
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,7 +41,7 @@ pub enum Payment {
 }
 ```
 
-## 3. 2 層コマンド・CommandState・ペイロード共有
+## 3. Two-Layer Commands, CommandState, and Payload Sharing
 
 ```rust
 enum CommandState<'a> { Uncreated, Open(&'a OrderProjection), Closed }
@@ -60,7 +60,7 @@ pub enum OpenOrderCommand {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum OrderEvent {
-    Placed(PlaceOrder), // 内部タグ + struct で flatten なしに平坦 JSON 化
+    Placed(PlaceOrder), // internal tag + struct produces flat JSON without flatten
     Cancelled { reason: CancelReason },
 }
 
@@ -75,20 +75,20 @@ pub fn decide(proj: &OrderProjection, cmd: OrderCommand, ctx: &Context) -> Resul
 }
 ```
 
-## 4. Result 合成（ROP）
+## 4. Result Composition (ROP)
 
-- 一連の検査は `?` と `let ... else` で縦に並べる。コンビネータで 1 式に押し込まない。
-- エラーのフィールドには `String` ではなくドメイン型（`OrderId`, `Sku` 等）を持たせる。
+- Sequence checks vertically with `?` and `let ... else`; do not cram them into a single expression with combinators.
+- Put domain types (`OrderId`, `Sku`, etc.) in error fields rather than `String`.
 
-## 5. やりすぎの例
+## 5. Examples of Over-Engineering
 
-- 1 実装のトレイト、使われない型パラメータ、`Monad` / `Functor` 風の自作ラッパー。
-- 数行の単純な `match` 腕まで機械的に別関数へ切り出して薄い中継ディスパッチを増やすこと。
-- 抽象化は「作れてしまう不正な値」か「呼び出し側の分岐・重複」が減るときだけ採る。
+- Single-implementation traits, unused type parameters, or custom `Monad` / `Functor`-style wrappers.
+- Mechanically extracting even trivial few-line `match` arms into separate functions, inflating thin relay dispatches.
+- Introduce abstraction only when it reduces "invalid values that can be constructed" or "caller-side branching and duplication."
 
-## 6. 型工程のスタブ
+## 6. Stubs in the Type-First Phase
 
-型先行工程のスタブは、警告を抑制せずにプロジェクトの lint（`cargo clippy --workspace --all-targets -- -D warnings`）を通す。
+Stubs in the type-first phase must pass the project's linter (`cargo clippy --workspace --all-targets -- -D warnings`) without suppressing warnings.
 
 ```rust
 pub fn decide(
@@ -101,8 +101,7 @@ pub fn decide(
 }
 ```
 
-- 本体のないスタブは `let _ = (引数, ...);` で引数を使い、`unused_variables` を出さない（引数名は本実装と同じ名前のまま保つ）。
-
-- 公開境界の関数は `pub` のままスタブにする（到達可能なので `dead_code` の対象にならない）。
-- テストから呼ぶ関数も `pub` にする。未使用の private ヘルパーは作らない。
-- `#[allow(dead_code)]` / `#[allow(unused)]` は付けない。警告が出る場合は、公開範囲・テストからの参照・不要なヘルパーの削除で解消する。
+- For unimplemented stubs, consume parameters with `let _ = (arg, ...);` so `unused_variables` is not triggered (keep the same parameter names as the real implementation).
+- Keep public boundary functions as `pub` stubs (being reachable exempts them from `dead_code`).
+- Also mark functions called from tests as `pub`. Do not create unused private helpers.
+- Do not add `#[allow(dead_code)]` or `#[allow(unused)]`. When warnings appear, resolve them via visibility scope, test references, or removing unnecessary helpers.
