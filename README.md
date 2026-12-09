@@ -30,7 +30,7 @@ fDDD のスキル同士は、兄弟ディレクトリの相対パス（例: `../
 
 ## プロジェクトの CI から検査スクリプトを使う
 
-`fddd-discover/scripts/check_claims.sh` や `fddd-review/scripts/check_drift.sh` などは、プロジェクトのリポジトリのルートを作業ディレクトリにして実行する。プロジェクト側はスキルの置き場所を環境変数 `FDDD_SKILLS_DIR`（既定値 `~/.agents/skills`）で受け取り、`"$FDDD_SKILLS_DIR/fddd-review/scripts/check_drift.sh" specs/<ctx>/coverage.yml` のように呼ぶ。CI では、このリポジトリを checkout したディレクトリを `FDDD_SKILLS_DIR` に渡す。
+`fddd-discover/scripts/check_claims.sh` や `fddd-review/scripts/check_drift.sh` などは、プロジェクトのリポジトリのルートを作業ディレクトリにして実行する。プロジェクト側はスキルの置き場所を環境変数 `FDDD_SKILLS_DIR` で受け取り（未設定時の探し方はプロジェクトの作業ルールで決める）、`"$FDDD_SKILLS_DIR/fddd-review/scripts/check_drift.sh" specs/<ctx>/coverage.yml` のように呼ぶ。CI では、このリポジトリを checkout したディレクトリを `FDDD_SKILLS_DIR` に渡す。
 
 ## テスト
 
