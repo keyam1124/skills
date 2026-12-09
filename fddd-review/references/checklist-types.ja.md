@@ -15,7 +15,7 @@
 - [ ] 状態を `bool` + `Option` や複数 `Option` で表していないか
 - [ ] ドメイン enum への `match` に `_ =>` がなく全バリアント列挙されているか
 - [ ] ドメイン enum に `#[non_exhaustive]` や `#[serde(untagged)]` がないか
-- [ ] コアの非テストコードに `unwrap` / `expect` / `panic!` / `unreachable!` がないか
+- [ ] コアの非テストコードに `unwrap` / `expect` / `panic!` / `unreachable!` / `todo!` / `unimplemented!`（型先行工程のスタブを含む）がないか
 - [ ] コアのエラー enum のフィールドがドメイン型であり、`anyhow` / `String` エラーがコアに漏れていないか
 
 ## 状態遷移・可読性

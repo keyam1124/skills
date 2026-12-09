@@ -1,11 +1,11 @@
-# Finding Evaluation and Re-Verification Scope
+# Finding Evaluation and Re-Check Scope
 
-Procedure for finding evaluation, blocking classification, output control, and re-verification scope handed to an independent reviewer. Review necessity, depth (D/L/M/H), round caps, and request brief structure follow [SKILL.md](../SKILL.md).
+Procedure for finding evaluation, blocking classification, output control, and re-check scope handed to an independent reviewer. Review necessity, depth (D/L/M/H), round caps, and request brief structure follow [SKILL.md](../SKILL.md).
 
 ## 1. Prioritizing Primary Sources, Sharing Verification, and Citing Evidence
 
 - Prioritize checking the **actual diff and execution evidence (exit codes, raw logs, CI results)** over summaries or self-reports in the request brief.
-- Re-running mechanical verification (tests, static analysis, linters, builds, contract checks, etc.) may be omitted only when the brief provides **a matching submitted commit SHA (no uncommitted diff), the exact commands run, and exit codes or raw logs / CI references**, and only for scope whose code, dependencies, and configuration have not changed. Treat any claim lacking those conditions as unverified and include it in checking for holes in design, contracts, and boundary conditions.
+- Re-running mechanical verification (tests, static analysis, linters, builds, contract checks, etc.) may be omitted only when the brief provides **a matching submitted commit SHA (no uncommitted diff), the exact commands run, and exit codes or raw logs / CI references**, and only for scope whose code, dependencies, and configuration have not changed. Treat any statement lacking those conditions as unverified and include it in checking for holes in design, contracts, and boundary conditions.
 - Even when mechanical checks pass, always inspect the diff for **signs of verification evasion (`.skip` on tests, deleted tests, unauthorized edits to expected values, weakened assertions, added lint or warning suppressions)**.
 - For behavioral findings, reproduce in an existing test or temporary copy without modifying the working tree, and attach the command, expected output, and observed output.
 - For static findings such as type downgrading, unauthorized relaxation of contracts or invariants, or violations of protected boundaries, cite the relevant contract and diff as evidence.
@@ -13,7 +13,7 @@ Procedure for finding evaluation, blocking classification, output control, and r
 
 ## 2. Severity, Validity, and Blocking Classification
 
-For every finding, specify **Severity (`Critical` / `High` / `Medium` / `Low`)**, **Evidence kind (reproduced / statically backed / unconfirmed)**, and **Validity (`accepted` / `rejected` / `needs_investigation`)**. For blocking findings, also include **Cause category (implementation defect / verification defect / requirement or spec ambiguity)**.
+For every finding, specify **Severity (`Critical` / `High` / `Medium` / `Low`)**, **Evidence kind (reproduced / statically backed / unconfirmed)**, and **Validity (`accepted` / `rejected` / `needs_investigation`)**. For blocking findings, also include **Cause category (`implementation defect` / `verification defect` / `requirement or spec ambiguity`)**.
 
 ### Severity Criteria
 
@@ -31,7 +31,7 @@ For every finding, specify **Severity (`Critical` / `High` / `Medium` / `Low`)**
 | `Critical` / `High` | Reproduced or statically backed, and `accepted` | **Blocking** |
 | `Critical` / `High` | Not `rejected`, and evidence kind is unconfirmed or `needs_investigation` | **Depth M / H**: **High-risk unconfirmed (halt auto-approval; require further investigation or human decision)** / **Depth D / L**: Non-blocking (separate into Unconfirmed Items) |
 | `Medium` / `Low` | All | **Non-blocking** |
-| Any severity | `rejected` (false positive, duplicate, oversight of existing design, or out-of-scope / `non_goals` not violating contracts) | **Non-blocking** (state reason; exclude from re-verification) |
+| Any severity | `rejected` (false positive, duplicate, oversight of existing design, or out-of-scope / `non_goals` not violating contracts) | **Non-blocking** (state reason; exclude from re-checks) |
 
 - **Overall verdict criteria:**
   - **Changes Requested:** One or more unresolved blocking findings exist. For findings whose cause category is `requirement or spec ambiguity`, explicitly state that they escalate to the coordinator / human decision rather than returning to the implementation fix loop.
@@ -49,14 +49,14 @@ In reviews specifying this policy in the brief, apply the following item caps an
 - List `rejected` items, unconfirmed items, and environment-blocked items separately from the main findings, and do not count them toward the caps above.
 - In the trailing summary, explicitly state **unresolved blocking count, high-risk unconfirmed count, limits of checked scope, and overall verdict (Approved / Pending Human Decision / Changes Requested)** so coordinators and automation can verify the pass/fail result.
 
-## 4. Re-Verification Scope (Round 2+)
+## 4. Re-Check Scope (Round 2+)
 
 Conduct re-reviews starting from the diff since the initial review, without re-exploring the entire repository.
 
 - **Depth D:** Inspect only the locations edited for prior findings and consistency of their references.
 - **Depth L:** Inspect only the fix diff for prior blocking findings and its impact boundary.
 - **Depth M / H:** Check (1) resolution of prior blocking findings (if deferred or disputed, do not accept the requester's claim at face value—re-evaluate against contracts and the diff), (2) consistency between the fix diff and its impact boundary, and (3) regressions in key acceptance criteria, contracts, and invariants as well as any verification evasion. Reuse verification evidence for unchanged scope when the conditions in Section 1 hold.
-- Do not re-verify non-blocking findings (`Medium` / `Low`) or findings already marked `rejected`.
+- Do not re-check non-blocking findings (`Medium` / `Low`) or findings already marked `rejected`.
 - Handling new findings discovered outside the fix scope:
   - **Non-blocking:** Do not block approval; record only as a one-line follow-up task candidate.
   - **Blocking:** Report the target location and evidence, and return to the requester to decide whether to address it here or split it into another candidate.

@@ -37,7 +37,7 @@
    - 先に書いたテストを、実装に対して通る状態へ仕上げる。コアのテストは固定 ID・固定時刻で **I/O ゼロ** に書く。
    - 不変条件・状態遷移則は PBT、境界値・受け入れシナリオ・形式検証の反例相当は EBT、永続化・API 契約は golden バイト一致ラウンドトリップテストで固定する。
    - **`formal-check` の実装との照合**: 各 Claim について[照合方法](references/pbt-and-conformance.ja.md#2-適合性検証仕様と実装の接続)を選び、`coverage.yml` にテストの参照先、照合した振る舞いと範囲を残す。
-   - 照合テストを新設・変更したとき、またはその対象のガード・操作順が変わったときは、`scripts/check_impl_mutant.py` で実装側の該当箇所を 1 つ壊して確かめる。スクリプトは作業中の変更を含む一時コピーで、元の実装での成功、変異での失敗と `--expect` に指定した対象テストの出力、作業ツリーが不変であることを判定する。出力の JSON を残す。`killed: false` のときは `reason` に従い、変異でテストが失敗しないならテストを強化し、それ以外は元のテスト・変異・`--expect` を直して再実行する。この確認と実装との照合を終えてから [coverage の同期手順](../fddd-formal-verify/references/quint-patterns.ja.md)に従う。
+   - 照合テストを新設・変更したとき、またはその対象のガード・操作順が変わったときは、`scripts/check_impl_mutant.py` で実装側の該当箇所を 1 つ壊して確かめる。スクリプトは作業中の変更を含む一時コピーで、元の実装での成功、変異での失敗と `--expect` に指定した対象テストの出力、作業ツリーが不変であることを判定する。出力の JSON を残す。`killed: false` のときは `reason` に従い、変異でテストが失敗しないならテストを強化し、それ以外は元のテスト・変異・`--expect` を直して再実行する。この確認と実装との照合を終えてから [coverage の同期手順](../fddd-formal-verify/references/quint-patterns.ja.md#2-specsctxcoverageyml-テンプレート)に従う。
 6. **完了前実証（Verification-Before-Completion）と自動監査**:
    - `docs/domain/<ctx>/claims.yml` がある場合、検証済みとなった Claim の `status` を `verified`、`enforcement` を実コード・テスト箇所へ更新する。
    - フォーマット・厳格型チェック／Linter・全テスト・ドキュメント検査の**実際の実行コマンドと終了コード 0 のログを確認するまで**完了と報告しない。

@@ -1,6 +1,6 @@
 # Formal Verification Soundness and Anti-Vacuity Audit Checklist
 
-Inspect this checklist whenever `specs/` exists in the project or a change involves `formal-check` claims in `claims.yml`.
+Inspect this checklist whenever `specs/` exists in the project or a change involves `formal-check` Claims in `claims.yml`.
 
 - [ ] Does `specs/<ctx>/coverage.yml` record `synced_digests`, `protected_paths`, and mappings to every Claim ID?
 - [ ] Does every `claims[]` entry include `assumptions`, `scenarios`, `conformance_scope` (matched behaviors and scope), and `max_steps` (recorded exploration bound)?

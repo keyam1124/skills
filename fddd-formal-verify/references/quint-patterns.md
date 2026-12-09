@@ -5,7 +5,7 @@
 1. **Types and constants:** Define minimal domain sets with `type` / `const` → `quint typecheck`
 2. **State variables and initialization:** Define `var` and `action init` → `quint typecheck`
 3. **Atomic operations:** Define `action`s and `action step` corresponding 1-to-1 to domain commands → verify reachability with `quint run --max-steps=20 --seed=42`
-4. **Verify invariants:** Define `val inv_<property>: bool` (e.g., `inv_no_double_payment`) for each `formal-check` claim, map it to the Claim ID via `spec` in `coverage.yml` → check with `scripts/run_quint.sh --mode verify <spec.qnt> <inv_name>`
+4. **Verify invariants:** Define `val inv_<property>: bool` (e.g., `inv_no_double_payment`) for each `formal-check` Claim, map it to the Claim ID via `spec` in `coverage.yml` → check with `scripts/run_quint.sh --mode verify <spec.qnt> <inv_name>`
 5. **Anti-vacuity verification:** Use `scripts/check_mutant.py --file <spec.qnt> --old <text> --new <text> -- <runner...> {spec}` to verify baseline pass, mutation diff, and `FAIL` with counterexample, and save the log to `specs/<ctx>/evidence/` (the script deletes the temporary mutant file)
 6. **Reachability witnesses:** Define `wit_<scenario>` demonstrating reachability, confirm it produces a counterexample, and record it in `witnesses[]` (§5)
 
@@ -46,12 +46,12 @@ witnesses:
     evidence: specs/<context>/evidence/wit_payment_reaches_paid.witness.json
 ```
 
-Run `<fddd-review>/scripts/check_drift.sh specs/<ctx>/coverage.yml` from the repository root (`<fddd-review>` is the fddd-review skill directory, `<ctx>` is the target context name). To sync, pass `--sync` right after the script name. Claims are checked against `claims_file`. One claim may be mapped to multiple invariants or mutant evidences. `CLEAN` indicates full coverage of Claim IDs, matching contents of protected paths, and complete results and evidence.
+Run `<fddd-review>/scripts/check_drift.sh specs/<ctx>/coverage.yml` from the repository root (`<fddd-review>` is the fddd-review skill directory, `<ctx>` is the target context name). To sync, pass `--sync` right after the script name. Claims are checked against `claims_file`. One Claim may be mapped to multiple invariants or mutant evidences. `CLEAN` indicates full coverage of Claim IDs, matching contents of protected paths, and complete results and evidence.
 
 ## 3. Recording Rules
 
-- Only `PASS` / `PASS_SIMULATION` / `FAIL` / `INDETERMINATE` are allowed for `result`. Any value other than `PASS` and `PASS_SIMULATION` causes `check_drift.sh` to report `INCOMPLETE`.
-- Every `PASS` / `PASS_SIMULATION` claim entry must include `assumptions`, `scenarios`, `conformance_scope`, `max_steps`, and `mutant_evidence`. `PASS_SIMULATION` also requires `decision_ref` (reference to human approval).
+- Only `PASS` / `PASS_SIMULATION` / `FAIL` / `INDETERMINATE` are allowed for `result`. `FAIL` and `INDETERMINATE` cause `check_drift.sh` to report `INCOMPLETE` (exit 3); any value outside this allowed set—including the runner's `ERROR`—causes `check_drift.sh` to report `ERROR` (exit 2). Resolve a runner `ERROR` before recording a result.
+- Every `PASS` / `PASS_SIMULATION` Claim entry must include `assumptions`, `scenarios`, `conformance_scope`, `max_steps`, and `mutant_evidence`. `PASS_SIMULATION` also requires `decision_ref` (reference to human approval).
 - The `mutant_evidence` JSON must contain `mutant_killed: true`. The `witnesses[].evidence` JSON must contain `status: FAIL` and `violation: true`.
 - Put notes on `run` in `run_note`, and record exploration bounds in `max_steps` (plus `max_samples` and `seed` for simulation).
 - When any file in `protected_paths` differs from `synced_digests`, `fddd-review` (`<fddd-review>/scripts/check_drift.sh`) detects it as spec drift. On implementation completion, update `conformance_test` in `fddd-implement-verify` and re-sync `synced_digests` with `check_drift.sh --sync`.
@@ -105,7 +105,7 @@ with open(EVIDENCE, "w", encoding="utf-8") as f:
 
 ## 5. Reachability Witnesses
 
-Reachability asserts that "the given business scenario can be reached." The expected passing outcome is a counterexample (`FAIL` + `violation: true`); `PASS` means no counterexample was found, i.e., unreachable.
+Reachability asserts that "the given business scenario can be reached." The expected passing outcome is a counterexample (`FAIL` + `violation: true`); `PASS` means no counterexample was found, i.e., not reached within the recorded bounds.
 
 ```quint
 // Negate the target condition as an invariant so reaching it produces a counterexample.
@@ -115,9 +115,9 @@ val wit_payment_reaches_paid: bool = not (exists o in orders.keys() {
 ```
 
 - Run `scripts/run_quint.sh --mode verify --max-steps <N> <spec.qnt> wit_<scenario>` and confirm `FAIL` + `violation: true`.
-- Save the evidence to `specs/<ctx>/evidence/wit_<scenario>.witness.json` with `status: FAIL`, `violation: true`, `max_steps`, and `spec_sha256`.
-- Record `claim` (the `formal-check` claim backed by reachability), `scenario`, `max_steps`, and `evidence` in `witnesses[]` of `coverage.yml`. `check_drift.sh` checks `status` and `violation` in the evidence and reports missing evidence, `PASS`, or `INDETERMINATE` as `INCOMPLETE`.
-- A witness does not replace safety `PASS`. Keep the invariant's `PASS` and mutant-kill evidence separately in the `claims[]` entry for the same claim.
+- Save the evidence to `specs/<ctx>/evidence/wit_<scenario>.witness.json` with `spec` (path relative to the repository root), `spec_sha256`, `status: FAIL`, `violation: true`, and `max_steps`; `check_drift.sh` detects stale evidence only when both `spec` and `spec_sha256` are present.
+- Record `claim` (the `formal-check` Claim this reachability witness supports), `scenario`, `max_steps`, and `evidence` in `witnesses[]` of `coverage.yml`. `check_drift.sh` checks `status` and `violation` in the evidence and reports missing evidence, `PASS`, or `INDETERMINATE` as `INCOMPLETE`.
+- A witness does not replace safety `PASS`. Keep the invariant's `PASS` and mutant-kill evidence separately in the `claims[]` entry for the same Claim.
 
 ## 6. Exploration Bounds and Cutoffs
 

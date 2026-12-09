@@ -16,8 +16,8 @@ Mutation mode (recommended) checks the whole sequence itself:
       -- <runner...> {spec} <args...>
 
   `{spec}` is replaced by the original path for the baseline run and by the
-  temporary mutant path for the mutant run. Append a public skill path prefix,
-  for example <fddd-formal-verify>/scripts/run_quint.sh.
+  temporary mutant path for the mutant run. Give the runner by its path under
+  the skill directory, for example <fddd-formal-verify>/scripts/run_quint.sh.
 
   The kill record includes spec and spec_sha256 of the original spec, so
   check_drift.sh can detect evidence that no longer matches the current spec.

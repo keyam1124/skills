@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Check whether any protected_paths listed in specs/<ctx>/coverage.yml have
-# changed since the last sync, that every verified formal-check claim has a
-# passing result with kill evidence, and that reachability witnesses hold.
+# changed since the last sync, that coverage lists every formal-check Claim in
+# claims_file regardless of status, that every entry has a passing result with
+# kill evidence, and that reachability witnesses hold.
 #
 # synced_digests maps each protected_path to a sha256 of its current content
 # (for a directory, every non-hidden file under it except __pycache__, keyed by

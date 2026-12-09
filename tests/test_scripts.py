@@ -561,6 +561,26 @@ class ScanDelta(unittest.TestCase):
     def test_missing_path_is_an_error(self):
         self.assertEqual(self.scan('absent').returncode, 2)
 
+    def test_english_delta_cues_are_detected(self):
+        guide = self.root / 'guide.md'
+        guide.write_text(
+            '\n'.join([
+                'The flag was removed.',
+                'This option was formerly required.',
+                'Use X instead of Y.',
+                'The field is not used anymore.',
+                'There is no more fallback.',
+                'Old keys were renamed.',
+                'The hook has been dropped.',
+                'Old options have been removed.',
+            ]) + '\n'
+        )
+        result = self.scan('guide.md')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for line_no in range(1, 9):
+            self.assertIn(f'guide.md:{line_no}:', result.stdout)
+        self.assertIn('8 candidate(s) found.', result.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()

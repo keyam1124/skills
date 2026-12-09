@@ -1,10 +1,10 @@
 # Concrete Rust Type Modeling Patterns
 
 ## Contents
-1. Newtypes and Smart Constructors (with serde Boundary)
+1. Newtypes and Smart Constructors
 2. State Enums and Sum Types
 3. Two-Layer Commands, CommandState, and Payload Sharing
-4. Result Composition (ROP) and Error Types
+4. Result Composition (ROP)
 5. Examples of Over-Engineering
 6. Stubs in the Type-First Phase
 

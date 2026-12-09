@@ -1,7 +1,7 @@
 ---
 name: fddd-formal-verify
 license: MIT
-description: Use when checking completion status from existing verification evidence (e.g., "verify whether formal verification is complete", "形式検証が完了しているか確認して"). Also use when modeling formal-check claims—such as multi-step transitions, concurrent operations, permissions, and reachability—in Quint / Alloy 6 / TLA+ / Z3 / Lean 4, and running model checking, mutation verification (anti-vacuity checks), and counterexample analysis.
+description: Use when checking completion status from existing verification evidence (e.g., "verify whether formal verification is complete", "形式検証が完了しているか確認して"). Also use when modeling formal-check Claims—such as multi-step transitions, concurrent operations, permissions, and reachability—in Quint / Alloy 6 / TLA+ / Z3 / Lean 4, and running model checking, mutation verification (anti-vacuity checks), and counterexample analysis.
 ---
 
 # Formal Specification, Model Checking, and Anti-Vacuity Verification
@@ -13,7 +13,7 @@ For script paths, `scripts/...` is relative to this skill's directory, and `<ski
 ## Checking Completion Status
 
 1. Run `<fddd-review>/scripts/check_drift.sh specs/<ctx>/coverage.yml`. If missing coverage, `INCOMPLETE`, or content drift is detected, report incomplete together with the affected Claim IDs or paths. If the check itself cannot run, report the reason and what scope could be checked.
-2. If `CLEAN`, cross-check the coverage entries and `specs/<ctx>/evidence/` results, exploration bounds, and anti-vacuity evidence against the current text of every target claim. If all pass-gate conditions are met, report completion on record and the verified bounds; otherwise report the missing evidence and affected Claim IDs.
+2. If `CLEAN`, cross-check the coverage entries and `specs/<ctx>/evidence/` results, exploration bounds, and anti-vacuity evidence against the current text of every target Claim. If all pass-gate conditions are met, report completion on record and the verified bounds; otherwise report the missing evidence and affected Claim IDs.
 3. Return the verdict based on existing records without modifying the working tree. Only run model checking or regenerate evidence within the scope of an execution request.
 
 ## Conditional Reference Files and Scripts
@@ -25,8 +25,8 @@ For script paths, `scripts/...` is relative to this skill's directory, and `<ski
 
 ## Recommended 6 Steps (Pass-Gate Evidence Is Mandatory)
 
-1. **Check prerequisites and extract target claims:**
-   - Extract `formal-check` claims from `docs/domain/<ctx>/claims.yml`. If missing or blockers remain, return to the `fddd` router.
+1. **Check prerequisites and extract target Claims:**
+   - Extract `formal-check` Claims from `docs/domain/<ctx>/claims.yml`. If missing or blockers remain, return to the `fddd` router.
    - Choose a tool according to `references/tool-selection.md`. Write in native syntax without wrapping in a custom DSL.
 2. **Progressive modeling:**
    - Define types, initial state, atomic actions, and invariants in order, checking each stage. See [Progressive Modeling](references/quint-patterns.md) for Quint structure.
@@ -47,16 +47,16 @@ For script paths, `scripts/...` is relative to this skill's directory, and `<ski
    - Create a mutated model by removing one guard condition or precondition and check for a counterexample to the target invariant. For Quint, run `scripts/check_mutant.py --file <spec.qnt> --old <text> --new <text> -- <runner...> {spec}`. The script verifies the baseline passes, writes a temporary mutant file in the same directory, checks that the mutation altered the content and produced `FAIL` + `violation`, and deletes the temporary file. Save the kill-verdict JSON under `specs/<ctx>/evidence/`. For other verifiers, save the counterexample and execution output for the same invariant.
    - If a mutant survives, do not immediately conclude "vacuous"; revert to `INDETERMINATE`, isolate whether the cause is (1) an equivalent mutant / redundant guard, (2) insufficient exploration bounds, or (3) a vacuous / unreachable invariant, and fix it.
 5. **Translate into domain terms and document assumptions:**
-   - **On counterexample:** Translate the trace into domain terms from `glossary.md`, explaining "which sequence of domain operations violated which claim."
+   - **On counterexample:** Translate the trace into domain terms from `glossary.md`, explaining "which sequence of domain operations violated which Claim."
    - **On `PASS`:** Summarize the assumptions, exploration bounds, and reachable domain scenarios in domain terms so it is clear that the intended domain transitions were checked.
 6. **Persist primary artifacts:**
    - Save the model itself in `specs/<ctx>/*.qnt` (etc.), and execution logs and mutant-kill evidence in `specs/<ctx>/evidence/`.
-   - Create or update `specs/<ctx>/coverage.yml` following `references/quint-patterns.md` §2 to map evidence to every `formal-check` claim. For each claim, record `assumptions`, `scenarios`, `conformance_scope` (behaviors and scope matched against implementation), and `max_steps` (recorded exploration bound). When `protected_paths` includes implementation files, finish matching against the implementation in `fddd-implement-verify` before syncing; when protecting only the model, sync using the command in that section after model checking passes.
-   - Record **reachability** under `witnesses[]`. A witness passes when it produces a counterexample showing "that scenario is reachable", requiring evidence with `status: FAIL` and `violation: true`. `PASS` (no counterexample) means unreachable and remains incomplete.
+   - Create or update `specs/<ctx>/coverage.yml` following `references/quint-patterns.md` §2 to map evidence to every `formal-check` Claim. For each Claim, record `assumptions`, `scenarios`, `conformance_scope` (behaviors and scope matched against implementation), and `max_steps` (recorded exploration bound). When `protected_paths` includes implementation files, finish matching against the implementation in `fddd-implement-verify` before syncing; when protecting only the model, sync using the command in that section after model checking passes.
+   - Record **reachability** under `witnesses[]`. A witness passes when it produces a counterexample showing "that scenario is reachable", requiring evidence with `status: FAIL` and `violation: true`. `PASS` (no counterexample) means not reached within the recorded bounds and remains incomplete.
 
 ## Pass Gate and Return Paths
 
-- **Pass criteria:** For every target `formal-check` claim, `PASS` (or `PASS_SIMULATION` within human-approved bounds with `decision_ref`), mutant-kill evidence with a counterexample for every invariant, `witnesses[]` and `FAIL` + `violation` evidence for claims involving reachability, `assumptions`, `scenarios`, `conformance_scope`, and `max_steps` on each claim, and updated `specs/<ctx>/coverage.yml`. Verify `<fddd-review>/scripts/check_drift.sh specs/<ctx>/coverage.yml` returns `CLEAN`. In end-to-end execution (`fddd`), proceed directly to `fddd-implement-verify`.
+- **Pass criteria:** For every target `formal-check` Claim, `PASS` (or `PASS_SIMULATION` within human-approved bounds with `decision_ref`), mutant-kill evidence with a counterexample for every invariant, `witnesses[]` and `FAIL` + `violation` evidence for Claims involving reachability, `assumptions`, `scenarios`, `conformance_scope`, and `max_steps` on each Claim, and updated `specs/<ctx>/coverage.yml`. Verify `<fddd-review>/scripts/check_drift.sh specs/<ctx>/coverage.yml` returns `CLEAN`. In end-to-end execution (`fddd`), proceed directly to `fddd-implement-verify`.
 - **Return paths:**
   - If a business rule defect or undecided issue is found, or if an unresolvable `INDETERMINATE` requires a compromise → trigger the emergency brake, return to `fddd-discover`, and confirm with the human (also record any `FAIL` result in `coverage.yml`).
   - If a defect is found that can be closed statically in type definitions (strengthening constraints) → improve the types in `fddd-type-model` and continue.

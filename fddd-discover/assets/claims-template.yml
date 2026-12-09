@@ -2,7 +2,7 @@
 # Check: run <fddd-discover>/scripts/check_claims.sh docs/domain/<context>/claims.yml from the repository root (<fddd-discover> is the fddd-discover skill directory)
 #
 # category: type-enforced | formal-check | test-enforced | undecided
-# status:   open (unverified) -> verified (verified / implemented) / blocked (undecided only)
+# status:   open (unverified) -> verified (verification and implementation complete) / blocked (undecided only)
 context: <context>
 
 claims:
@@ -23,7 +23,7 @@ claims:
     enforcement: tests/...
     status: open
   - id: CLM-004
-    statement: "[確認必要] <undecided business rule that could cause major rework>"
+    statement: "[NEEDS DECISION] <undecided business rule that could cause major rework>"
     category: undecided
     decision_ref: <Decision ID> # required when blocking: true; optional when blocking: false
     blocking: true              # true blocks downstream phases; false is non-blocking pending (status: open allowed)

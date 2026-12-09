@@ -20,8 +20,8 @@ For script paths, `scripts/...` is relative to this skill's directory, and `<ski
 ## Procedure
 
 1. **Check prerequisites and read primary artifacts:**
-   - Read `docs/domain/<ctx>/glossary.md`, `events.md`, and `claims.yml`, and verify that `<fddd-discover>/scripts/check_claims.sh` returns `gate` = `PASS` (valid structure, zero `blocking: true` `undecided` claims, and passing coverage for all `verified` `formal-check` claims). Except for local type changes on existing code (Scenario C), if these are missing or blockers remain, return to the `fddd` router or `fddd-discover` first.
-   - Extract all claims categorized as `type-enforced`.
+   - Read `docs/domain/<ctx>/glossary.md`, `events.md`, and `claims.yml`, and verify that `<fddd-discover>/scripts/check_claims.sh` returns `gate` = `PASS` (valid structure, zero `blocking: true` `undecided` Claims, and passing coverage for all `verified` `formal-check` Claims). Except for local type changes on existing code (Scenario C), if these are missing or blockers remain, return to the `fddd` router or `fddd-discover` first.
+   - Extract all Claims categorized as `type-enforced`.
    - When multiple reasonable options exist for state ownership or public boundaries, inspect call sites and sketch at least two candidates with their types and call examples. Apply the same external-contract operations to each option, fill in every column of the table below in the final report, and state the chosen option and rationale. For local changes whose shape is fixed by an existing contract, cite that contract and proceed.
 
      | Option | State Owner | Call Example per Operation | Enforceable Claims (Type / Runtime) | What Callers Need to Know |
@@ -36,7 +36,7 @@ For script paths, `scripts/...` is relative to this skill's directory, and `<ski
    - Split commands with different preconditions—such as create and update—into two layers (e.g., `Create` / `Update(OpenOrderCommand)`), and share payload structs between commands and events when operations share multiple identical fields.
 5. **Finalize pure transition signatures (stubs only):**
    - Finalize the function signatures for `decide(state, cmd, ctx) -> Result<Event | Vec<Event>, DomainError>`, `evolve(state, event) -> State`, and derived views.
-   - **Stub exception rule:** Only during this type-first phase, unimplemented function bodies may use stubs such as `todo!("CLM-xxx")` (or `throw new Error("TODO: CLM-xxx")` in TS). Remove all such stubs (zero remaining) to satisfy the pass gate of the next phase, `fddd-implement-verify`.
+   - **Stub exception rule:** Only during this type-first phase, unimplemented function bodies may use stubs such as `todo!("CLM-xxx")` (or `throw new Error("TODO: CLM-xxx")` in TS). These stubs must reach zero by the pass gate of the next phase, `fddd-implement-verify`; keep them during this phase.
    - Stubs must pass the project's linter without suppressing warnings. In Rust, keep public boundary functions as `pub` stubs and avoid creating unused private helpers (`pub` reachable functions do not trigger `dead_code`). Also make functions intended to be called from tests `pub`. Do not add `#[allow(dead_code)]` or `#[allow(unused)]`.
 6. **Prohibit constraint evasion:**
    - Prohibit all constraint-evading behaviors listed in `references/boundary-defense.md` §3.
@@ -44,11 +44,11 @@ For script paths, `scripts/...` is relative to this skill's directory, and `<ski
 7. **Run type checks and finalize mapping:**
    - Pass the project's linter and type checker (Rust: `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets -- -D warnings`, TS: `tsc --noEmit` and linter, Go: `gofmt -l .` and `go vet ./...`, Python: `mypy --strict` / `pyright` and linter, etc.). Leave the repository in a state where project CI passes even if committed right after the type phase.
    - Do not suppress warnings. Resolve any `dead_code` warnings on stubs via public boundaries, test references, or removing unused helpers.
-   - Map concrete types and signatures to every `type-enforced` claim in `claims.yml`.
+   - Map concrete types and signatures to every `type-enforced` Claim in `claims.yml`.
 
 ## Pass Gate and Return Paths
 
-- **Pass criteria:** Project linter and type checker pass without warning suppression, and every `type-enforced` claim in `claims.yml` is linked to a concrete type or signature. In end-to-end execution (`fddd`), proceed directly to `fddd-formal-verify` (if `formal-check` claims exist) or `fddd-implement-verify`.
+- **Pass criteria:** Project linter and type checker pass without warning suppression, and every `type-enforced` Claim in `claims.yml` is linked to a concrete type or signature. In end-to-end execution (`fddd`), proceed directly to `fddd-formal-verify` (if `formal-check` Claims exist) or `fddd-implement-verify`.
 - **Category adjustment and return paths:**
-  - If a claim marked `type-enforced` turns out to be better suited for runtime checks and can move to `test-enforced` or `formal-check` without weakening the claim's `statement`, update its `category` in `claims.yml` and continue.
-  - Only if an emergency brake condition is hit (specification contradiction causing major rework, external contract break, or deleting/relaxing a claim), return to `fddd-discover` and confirm with the human.
+  - If a Claim marked `type-enforced` turns out to be better suited for runtime checks and can move to `test-enforced` or `formal-check` without weakening the Claim's `statement`, update its `category` in `claims.yml` and continue.
+  - Only if an emergency brake condition is hit (specification contradiction causing major rework, external contract break, or deleting/relaxing a Claim), return to `fddd-discover` and confirm with the human.

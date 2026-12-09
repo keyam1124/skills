@@ -7,7 +7,7 @@ description: Always use as a pre-completion check immediately after creating, ed
 
 # First-Time Reader / State-Only Audit
 
-Run as a pre-completion check immediately after creating or editing evergreen documentation or instructions, and when a documentation audit is requested. To physically cut off the editing session's conversation history (the curse of knowledge), launch in a **read-only isolated context (subagent)** (in Claude Code via `context: fork`; in Codex and other harnesses as a read-only isolated task without passing conversation history). This skill itself does not edit files; it reads only the target files and their references (templates, scripts, actual code) and returns an audit report, so the caller fixes any findings before reporting completion.
+Run as a pre-completion check immediately after creating or editing evergreen documentation or instructions, and when a documentation audit is requested. To physically cut off the editing session's conversation history (the curse of knowledge), launch in a **read-only isolated context (subagent)** (in Claude Code via `context: fork`; in Codex and other harnesses as a read-only isolated task without passing conversation history). This skill itself does not edit files; it reads only the target files and their references (templates, scripts, actual code) and returns an audit report; the caller fixes any findings before reporting completion.
 
 ## Audit Scope and Assumptions
 

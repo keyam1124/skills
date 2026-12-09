@@ -4,7 +4,7 @@
 
 State `N/A (<reason>)` if the context has no events.
 
-| Command (Imperative) | Precondition / State | Past-Tense Event (Past Tense) | Failure Cases |
+| Command (Imperative) | Precondition / State | Event (Past Tense) | Failure Cases |
 | --- | --- | --- | --- |
 | `<DoSomething>` | `<Open>` | `<SomethingDone>` | `<ErrorCase>` |
 
@@ -17,5 +17,5 @@ If the project has a dedicated decision record destination (ADR, issue, decision
 
 | Hotspot ID | Severity | Topic & Options (Option A vs Option B / Recommended) | Impact | Decision Ref |
 | --- | --- | --- | --- | --- |
-| `HS-001` | `blocking` | `[確認必要]` <issue, options, and recommendation> | <impact scope> | `-` |
-| `HS-002` | `assumption` | `[仮採用]` <adopted default option and rationale> | <impact scope> | `-` |
+| `HS-001` | `blocking` | `[NEEDS DECISION]` <issue, options, and recommendation> | <impact scope> | `-` |
+| `HS-002` | `assumption` | `[ASSUMED]` <adopted default option and rationale> | <impact scope> | `-` |

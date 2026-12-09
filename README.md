@@ -4,16 +4,16 @@
 
 Agent skills shared across multiple repositories. Each skill is a top-level directory (`<name>/SKILL.md`) with supporting files in `references/`, `assets/`, and `scripts/`. Every skill directory includes `LICENSE.txt` so the license text travels with the directory when copied standalone.
 
-English is the base language for every document and template in this repository, and agents read only the English files. Each document has a Japanese `.ja` sibling (`.ja.md` or `.ja.yml`; `SKILL.ja.md` omits YAML frontmatter so harnesses do not load it as a skill) that is updated in the same commit.
+English is the base language for every document and template in this repository, and agents read only the English files. Every Markdown file outside `tests/` and dot-directories, plus every file under `*/assets/`, has a Japanese `<stem>.ja<ext>` sibling (`SKILL.ja.md` omits YAML frontmatter so harnesses do not load it as a skill) that is updated in the same commit.
 
 ## Skills
 
 | Skill | Role |
 | --- | --- |
 | `fddd` | Entry router for the functional DDD × formal verification workflow; decides which phase to start from |
-| `fddd-discover` | Runs event storming and organizes bounded contexts, ubiquitous language, and claims under `docs/domain/<ctx>/` |
+| `fddd-discover` | Runs event storming and organizes bounded contexts, ubiquitous language, and Claims, and creates `docs/domain/<ctx>/` |
 | `fddd-type-model` | Designs ADTs, newtypes, state-transition type signatures, and boundary schemas before implementation |
-| `fddd-formal-verify` | Models `formal-check` claims in Quint or other tools and runs model checking, mutation verification, and counterexample analysis |
+| `fddd-formal-verify` | Models `formal-check` Claims in Quint or other tools and runs model checking, mutation verification, and counterexample analysis |
 | `fddd-implement-verify` | Implements the pure core and thin I/O shell, verified with PBT, EBT, and conformance tests |
 | `fddd-review` | Audits fDDD artifacts in a read-only isolated context |
 | `fresh-doc-audit` | Audits evergreen documentation and instructions as a first-time reader in an isolated context with no conversation history |
@@ -46,7 +46,7 @@ Run `fddd-discover/scripts/check_claims.sh`, `fddd-review/scripts/check_drift.sh
 python3 -m unittest discover -s tests
 ```
 
-`tests/test_scripts.py` verifies each skill's `scripts/` against fixture data in temporary directories, and `tests/test_layout.py` checks that each skill's `name` matches its directory name, `LICENSE.txt` matches the root `LICENSE`, frontmatter contains `license: MIT`, every document or template has a `.ja` sibling (and vice versa), and no `SKILL.ja.md` starts with `---`. Run the suite after any change.
+`tests/test_scripts.py` verifies each skill's `scripts/` against fixture data in temporary directories, and `tests/test_layout.py` checks that each skill's `name` matches its directory name, `LICENSE.txt` matches the root `LICENSE`, frontmatter contains `license: MIT`, every Markdown file outside `tests/` and dot-directories, plus every file under `*/assets/`, has a `<stem>.ja<ext>` sibling (and vice versa), and no `SKILL.ja.md` starts with `---`. Run the suite after any change.
 
 ## License
 

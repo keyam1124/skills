@@ -4,7 +4,7 @@
 
 複数のリポジトリで使うエージェント用スキルを置く。各スキルは最上位のディレクトリ（`<name>/SKILL.md`）で、補助ファイルを `references/`・`assets/`・`scripts/` に持つ。各スキルのディレクトリはライセンス（`LICENSE.txt`）を含み、ディレクトリ単位で写してもライセンスの文面が一緒に渡る。
 
-このリポジトリの文書とテンプレートは英語を正本（base）とし、エージェントは英語版のみを読む。各文書には日本語の兄弟ファイル（`.ja.md` または `.ja.yml`。`SKILL.ja.md` はハーネスがスキルとして読み込まないよう YAML frontmatter を持たない）を置き、同じコミットで更新する。
+このリポジトリの文書とテンプレートは英語を正本（base）とし、エージェントは英語版のみを読む。`tests/` とドットディレクトリ外のすべての Markdown ファイル、および `*/assets/` 配下のすべてのファイルには日本語の `<stem>.ja<ext>` 兄弟ファイル（`SKILL.ja.md` はハーネスがスキルとして読み込まないよう YAML frontmatter を持たない）を置き、同じコミットで更新する。
 
 ## スキル
 
@@ -46,7 +46,7 @@ cd skills
 python3 -m unittest discover -s tests
 ```
 
-`tests/test_scripts.py` は各スキルの `scripts/` を一時ディレクトリの固定データで検査し、`tests/test_layout.py` は、各スキルの `name` がディレクトリ名と同じか、`LICENSE.txt` がルートの `LICENSE` と同じ文面か、frontmatter に `license: MIT` があるか、すべての文書・テンプレートに `.ja` 兄弟ファイル（およびその逆）が揃っているか、`SKILL.ja.md` が `---` で始まっていないかを検査する。変更したら通す。
+`tests/test_scripts.py` は各スキルの `scripts/` を一時ディレクトリの固定データで検査し、`tests/test_layout.py` は、各スキルの `name` がディレクトリ名と同じか、`LICENSE.txt` がルートの `LICENSE` と同じ文面か、frontmatter に `license: MIT` があるか、`tests/` とドットディレクトリ外のすべての Markdown ファイルおよび `*/assets/` 配下のすべてのファイルに `<stem>.ja<ext>` 兄弟ファイル（およびその逆）が揃っているか、`SKILL.ja.md` が `---` で始まっていないかを検査する。変更したら通す。
 
 ## ライセンス
 

@@ -18,8 +18,8 @@
 
 This list is the single definition of constraint-evading behavior. The `fddd-review` checklist and `audit.sh` reference this definition; `audit.sh` flags only the line-scannable items as candidates. When facing type errors, all of the following workarounds are prohibited:
 1. **Regressing to Validate, Don't Parse:** Scattering defensive branches such as `if s.is_empty()` inside the core instead of parsing into a type.
-2. **Type downgrading:** Weakening a `NonEmpty`, newtype, or ADT specified in design or claims down to a plain array, `Int`, or `String`.
+2. **Type downgrading:** Weakening a `NonEmpty`, newtype, or ADT specified in design or Claims down to a plain array, `Int`, or `String`.
 3. **String Stuffing:** Stuffing arbitrary strings into an unrelated error variant instead of extending the error enum.
 4. **Dummy branches / swallowing:** Masking missing variants with `_ => Ok(())` or empty branches when adding a variant.
 5. **Warning suppression:** Silencing checks with `#[allow(clippy::...)]`, `@ts-ignore`, `eslint-disable`, `-Wno-incomplete-patterns`, etc.
-6. **Proof escapes:** Bypassing proofs with unapproved `sorry`, `admit`, `axiom`, `{:verify false}`, etc. in Lean / Coq / Dafny.
+6. **Proof escapes:** Bypassing proofs in Lean / Coq / Dafny with `sorry`, `admit`, unapproved additions of `axiom`, `{:verify false}`, etc.

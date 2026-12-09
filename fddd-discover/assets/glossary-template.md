@@ -11,4 +11,4 @@
 
 | Term | Definition | Notes / Aliases |
 | --- | --- | --- |
-| `<Term>` | <exact meaning within this context> | `[確認必要: ...]` |
+| `<Term>` | <exact meaning within this context> | `[NEEDS DECISION: ...]` |

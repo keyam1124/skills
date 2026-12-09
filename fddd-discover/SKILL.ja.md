@@ -41,8 +41,9 @@
 - `docs/domain/<ctx>/glossary.md` — ユビキタス言語と境界定義
 - `docs/domain/<ctx>/events.md` — コマンド・過去形イベント・Write/Read 境界・ホットスポット（重要度: `blocking` / `assumption` / `resolved`）
 - `docs/domain/<ctx>/claims.yml` — Claim 一覧（スキーマと検証ルールは `assets/claims-template.yml` と `scripts/check_claims.sh` に従う）。仕様変更の妥当性は Git 差分と独立 `fddd-review` で点検する。
+- **テンプレートのマーカー**: `[確認必要]` = 人間の判断を待つ未確定論点（`blocking` / `undecided` な Claim またはホットスポットで追跡）、`[仮採用]` = 進行のため暫定採用した前提。
 
 ## 通過ゲート・差し戻し
 
-- **通過条件**: `blocking` なホットスポットおよび `blocking: true` の `undecided` Claim が 0 件になり、`scripts/check_claims.sh` の `gate` が `PASS` であること。`scripts/check_claims.sh` は `status: verified` の `formal-check` Claim に対応する `specs/<ctx>/coverage.yml` の `PASS` / `PASS_SIMULATION` も要求する（`--coverage <path>` で明示できる）。`blocking` 論点が 0 件ならそのまま次工程へ進み、`blocking` 論点があった場合は人間の返答を 3 ファイルへ反映した時点で次工程へ進む。
+- **通過条件**: `blocking` なホットスポットおよび `blocking: true` の `undecided` Claim が 0 件になり、`scripts/check_claims.sh` の `gate` が `PASS` であること。`scripts/check_claims.sh` は `status: verified` の `formal-check` Claim に対し、同スクリプトのヘッダ記載の探索順で見つけた coverage ファイル（`--coverage <path>` で上書き可）の `PASS` / `PASS_SIMULATION` も要求する。`blocking` 論点が 0 件ならそのまま次工程へ進み、`blocking` 論点があった場合は人間の返答を 3 ファイルへ反映した時点で次工程へ進む。
 - **上流差し戻し元**: 下流工程で緊急ブレーキ条件（大手戻りする仕様矛盾・外部契約変更・制約のダウングレード）に該当した場合のみ、このスキルへ戻って 3 ファイルを更新し人間へ確認する。Claim の `statement` を緩めない区分調整（`type-enforced` / `test-enforced` / `formal-check` 間の見直し）や表現整備は現行工程で更新する。

@@ -52,7 +52,7 @@ witnesses:
 
 ## 3. 記録ルール
 
-- `result` は `PASS` / `PASS_SIMULATION` / `FAIL` / `INDETERMINATE` のみ許可する。`PASS` と `PASS_SIMULATION` 以外は未完了として `check_drift.sh` が `INCOMPLETE` を返す。
+- `result` は `PASS` / `PASS_SIMULATION` / `FAIL` / `INDETERMINATE` のみ許可する。`FAIL` と `INDETERMINATE` は `check_drift.sh` が `INCOMPLETE`（終了コード 3）を返し、許可集合外の値（ランナーの `ERROR` を含む）は `ERROR`（終了コード 2）を返す。ランナーの `ERROR` は結果を記録する前に解消する。
 - `PASS` / `PASS_SIMULATION` の各 Claim には、`assumptions`・`scenarios`・`conformance_scope`・`max_steps`・`mutant_evidence` を書く。`PASS_SIMULATION` には `decision_ref`（人間の了承の参照）を足す。
 - `mutant_evidence` の JSON は `mutant_killed: true` を持つ。`witnesses[].evidence` の JSON は `status: FAIL` と `violation: true` を持つ。
 - `run` のメモは `run_note` に分け、探索上限は `max_steps`（シミュレーションは `max_samples`・`seed`）へ書く。
@@ -117,7 +117,7 @@ val wit_payment_reaches_paid: bool = not (exists o in orders.keys() {
 ```
 
 - `scripts/run_quint.sh --mode verify --max-steps <N> <spec.qnt> wit_<シナリオ>` を実行し、`FAIL` + `violation: true` を確認する。
-- evidence は `specs/<ctx>/evidence/wit_<シナリオ>.witness.json` に置き、`status: FAIL`・`violation: true`・`max_steps`・`spec_sha256` を残す。
+- evidence は `specs/<ctx>/evidence/wit_<シナリオ>.witness.json` に置き、`spec`（リポジトリルートからの相対パス）・`spec_sha256`・`status: FAIL`・`violation: true`・`max_steps` を残す。`check_drift.sh` が古い証拠を検出するのは `spec` と `spec_sha256` の両方がある場合に限られる。
 - `coverage.yml` の `witnesses[]` に `claim`（到達性を支える `formal-check` Claim）・`scenario`・`max_steps`・`evidence` を記録する。`check_drift.sh` は evidence の `status` と `violation` を検査し、欠落・`PASS`・`INDETERMINATE` を `INCOMPLETE` にする。
 - witness は安全性の `PASS` を置き換えない。同じ Claim の `claims[]` エントリには、不変条件の `PASS` とミュータント殺害証拠を別に残す。
 

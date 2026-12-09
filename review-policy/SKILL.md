@@ -4,9 +4,9 @@ license: MIT
 description: Before integrating changes, decide whether an independent review is needed, its depth (D/L/M/H), and round cap, request review with a lightweight brief, and evaluate returned findings and re-review eligibility. Triggers before requesting an independent review, when deciding whether to re-review after addressing findings, or when organizing blocking criteria and non_goals. Do not use for code editing, ordinary implementation, or standalone copyediting.
 ---
 
-# Independent Review Policy (Depth, Round Cap, and Re-Verification Scope)
+# Independent Review Policy (Depth, Round Cap, and Re-Check Scope)
 
-Covers whether an independent pre-integration review is required, its depth, round cap, request brief, and when to stop re-verification. The coordinator (requester) fixes the scope, depth, assumptions, and verified evidence and passes them to a read-only independent reviewer; the reviewer returns a verdict following [Finding Evaluation and Re-Verification Scope](references/finding-evaluation.md). When a project-specific review or audit skill exists, combine its checklist angles with this policy's depth, round cap, and blocking criteria.
+Covers whether an independent pre-integration review is required, its depth, round cap, request brief, and when to stop re-checks. The coordinator (requester) fixes the scope, depth, assumptions, and verified evidence and passes them to a read-only independent reviewer; the reviewer returns a verdict following [Finding Evaluation and Re-Check Scope](references/finding-evaluation.md). When a project-specific review or audit skill exists, combine its review angles with this policy's depth, round cap, and blocking criteria.
 
 ## Review Depth and Round Cap
 
@@ -14,7 +14,7 @@ Determine review necessity and depth by "what the change can break," not by file
 
 1. Touches persistent data writes, migrations, deletions, or compatibility breaks; authentication, permissions, outbound transmission, or security boundaries; protected invariants or formal verification targets; or changes to verification mechanisms or rules (CI, lint, hooks, permission settings, evaluation criteria, protected tests) → **H**
 2. Changes documented defaults, output contracts, or public API/CLI contracts; requires alignment across multiple modules or screens; or impact scope cannot be explained → **M**
-3. Adds additive features, read-only features, or prototypes without altering existing contracts, default behavior, or existing state transitions; or localized bug fixes whose modified behavior and default behavior are covered by existing or added tests → **L**
+3. Adds additive features, read-only features, or prototypes without altering existing contracts, default behavior, or existing state transitions; or localized bug fixes where existing or added tests can detect regressions in both the changed part and the default behavior → **L**
 4. Wording or structure changes only in evergreen documentation without changing meaning, contracts, or acceptance criteria → **D**
 
 | Depth | Independent Review Conducted | Round Cap (Initial + Re-Check) | Final Integration Sign-Off |
@@ -34,13 +34,13 @@ Additional rules:
 
 - Count rounds by the number of candidate revisions submitted for review. Keep counting in the same sequence even if finding IDs or commit SHAs change.
 - When escalating depth upward, carry over rounds already consumed and update only the cap to the new depth's cap. Never raise depth solely because rounds are running out, and never lower depth after a review starts.
-- The unit of stall detection is **"target commit SHA + requirement/brief version."** Do not re-request review on the same candidate or without new fix evidence (such as a commit diff or test results).
+- The unit of stall detection is **"target commit SHA + requirement version."** Do not re-request review on the same candidate or without new fix evidence (such as a commit diff or test results).
 - When the same blocking finding persists, do not repeatedly re-request review; gather the root cause and reproduction evidence first. When the cause is ambiguity or contradiction in requirements or specs, do not send it back to an implementation fix loop—finalize the requirement or escalate to a human decision.
 - Enforce mechanically checkable constraints (required checks, round logging, protected-path change detection, etc.) together with the project's CI, hooks, and recording mechanisms.
 - When unresolved blocking findings remain upon reaching the cap:
   - **H**: Request human approval for a 4th round or a policy decision.
   - **D / L / M**: Either raise depth if a higher-depth condition applies, or stop with unresolved items intact and escalate to a human decision.
-- Once the overall verdict is "Approved" or "Pending Human Decision" ([Finding Evaluation and Re-Verification Scope](references/finding-evaluation.md) Section 2), close the review fix loop; if Pending Human Decision, hand off the checked scope, residual risks, and evidence to the human.
+- Once the overall verdict is "Approved" or "Pending Human Decision" ([Finding Evaluation and Re-Check Scope](references/finding-evaluation.md) Section 2), close the review fix loop; if Pending Human Decision, hand off the checked scope, residual risks, and evidence to the human.
 
 ## Request Brief
 
@@ -48,7 +48,7 @@ For depth D, pass the list of target files to the independent reviewer (and for 
 
 ```markdown
 - Target: <task_id or change name> / <base>..<candidate SHA> (no uncommitted diff)
-- Depth / Round: <L | M | H> (reason: <matching criterion>) / Round <index> of <cap> / Spec version: <spec/brief version>
+- Depth / Round: <L | M | H> (reason: <matching criterion>) / Round <index> of <cap> / Requirement version: <spec/brief version>
 - Acceptance criteria & impact boundary: <contracts, invariants, and boundaries to preserve>
 - Assumptions & non_goals: <assumptions, inputs, and paths excluded from modification>
 - Executed mechanical checks: <target commit SHA, commands run, exit codes and raw logs or CI link; state any unexecuted checks>
@@ -66,12 +66,12 @@ For depth D, pass the list of target files to the independent reviewer (and for 
   - For the independent reviewer, use a **different model family** from the implementer whenever possible.
   - Triage returned findings by blocking status and cause category. Do not send requirement/spec-caused returns back to the implementation loop; route them to requirement finalization or human decision. For non-blocking findings (`Medium` / `Low`), either fix them or record the deferral reason (opening a follow-up task if needed) and finish—never add extra review rounds solely for non-blocking fixes.
 - **Independent Reviewer:**
-  - Read the target scope and brief in a read-only isolated context that does not inherit the implementation session's conversation history, and apply verdict, output-control, and re-verification rules per [Finding Evaluation and Re-Verification Scope](references/finding-evaluation.md).
+  - Read the target scope and brief in a read-only isolated context that does not inherit the implementation session's conversation history, and apply verdict, output-control, and re-check rules per [Finding Evaluation and Re-Check Scope](references/finding-evaluation.md).
   - Prioritize checking the actual diff and execution evidence over summaries in the request brief; at depth H, never auto-approve—organize the checked scope, residual risks, and evidence for human sign-off.
   - At depth D when the project has a dedicated documentation audit procedure, follow its output format, and on round 2 re-check only the locations edited for prior findings and their references.
 
 ## Feedback Loop and Pruning
 
 - When the same kind of blocking finding recurs repeatedly, do not stop at ad-hoc fixes; record it as a candidate for promotion into static checks, tests, or contracts (changes to rules or skills require human approval).
-- When `rejected` findings (false positives, duplicates, out-of-scope, etc.) or unnecessary escalations accumulate on a given angle, revise severity, output-control, and blocking criteria in [Finding Evaluation and Re-Verification Scope](references/finding-evaluation.md), or depth criteria and project-specific review angles.
+- When `rejected` findings (false positives, duplicates, out-of-scope, etc.) or unnecessary escalations accumulate on a given angle, revise severity, output-control, and blocking criteria in [Finding Evaluation and Re-Check Scope](references/finding-evaluation.md), or depth criteria and project-specific review angles.
 - At model updates or periodic reviews, examine round counts, false-positive rates, cap-hit rates, and misses, and prune overly burdensome review steps by human decision.
