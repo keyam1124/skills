@@ -17,6 +17,7 @@ AUDIT = ROOT / 'fddd-review/scripts/audit.sh'
 QUINT = ROOT / 'fddd-formal-verify/scripts/run_quint.sh'
 MUTANT = ROOT / 'fddd-formal-verify/scripts/check_mutant.py'
 IMPL_MUTANT = ROOT / 'fddd-implement-verify/scripts/check_impl_mutant.py'
+SCAN_DELTA = ROOT / 'fresh-doc-audit/scripts/scan_delta.sh'
 
 
 def entry(cid, spec='model.qnt::inv_a', result='PASS', evidence=None, **extra):
@@ -527,6 +528,38 @@ class ImplMutant(unittest.TestCase):
     def test_ambiguous_target_is_invalid(self):
         rc, result = self.mutate('actual', 'x')
         self.assertEqual(rc, 2)
+
+
+class ScanDelta(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / 'README.md').write_text('# Tool\n\nThe flag was previously required.\n')
+        (self.root / 'CHANGELOG.md').write_text('- 旧仕様の欄を廃止\n')
+        (self.root / 'notes.txt').write_text('previously\n')
+
+    def scan(self, *args):
+        return subprocess.run([SCAN_DELTA, *args], cwd=self.root, capture_output=True, text=True)
+
+    def test_markdown_candidates_are_listed_and_changelog_is_skipped(self):
+        result = self.scan('.')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('README.md:3:', result.stdout)
+        self.assertNotIn('CHANGELOG.md', result.stdout)
+        self.assertNotIn('notes.txt', result.stdout)
+        self.assertIn('1 candidate(s) found.', result.stdout)
+
+    def test_all_includes_the_changelog(self):
+        result = self.scan('--all', '.')
+        self.assertIn('CHANGELOG.md:1:', result.stdout)
+
+    def test_exclude_skips_matching_files(self):
+        result = self.scan('--exclude', 'README.md', '.')
+        self.assertIn('0 candidate(s) found.', result.stdout)
+
+    def test_missing_path_is_an_error(self):
+        self.assertEqual(self.scan('absent').returncode, 2)
 
 
 if __name__ == '__main__':
