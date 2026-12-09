@@ -1,0 +1,533 @@
+"""Regression tests for the fDDD skill scripts."""
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+DRIFT = ROOT / 'fddd-review/scripts/check_drift.sh'
+CLAIMS = ROOT / 'fddd-discover/scripts/check_claims.sh'
+AUDIT = ROOT / 'fddd-review/scripts/audit.sh'
+QUINT = ROOT / 'fddd-formal-verify/scripts/run_quint.sh'
+MUTANT = ROOT / 'fddd-formal-verify/scripts/check_mutant.py'
+IMPL_MUTANT = ROOT / 'fddd-implement-verify/scripts/check_impl_mutant.py'
+
+
+def entry(cid, spec='model.qnt::inv_a', result='PASS', evidence=None, **extra):
+    fields = {
+        'id': cid,
+        'spec': spec,
+        'mode': 'verify',
+        'max_steps': 8,
+        'result': result,
+        'assumptions': '入力は検証済みの境界を通る。',
+        'scenarios': '通常の操作列。',
+        'conformance_scope': 'decide と evolve の受理・拒否を照合する。',
+        'mutant_evidence': evidence or f'evidence/{cid}-mutant.json',
+    }
+    fields.update(extra)
+    lines = [f'  - id: {fields.pop("id")}']
+    for key, value in fields.items():
+        if value is None:
+            continue
+        lines.append(f'    {key}: {value}')
+    return '\n'.join(lines) + '\n'
+
+
+def coverage(entries, protected=('claims.yml',), witnesses=''):
+    return (
+        'claims_file: claims.yml\n'
+        'protected_paths:\n'
+        + ''.join(f'  - {path}\n' for path in protected)
+        + 'claims:\n'
+        + ''.join(entries)
+        + witnesses
+    )
+
+
+class CoverageGate(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / 'claims.yml').write_text(json.dumps({'claims': [
+            {'id': 'CLM-001', 'category': 'formal-check'},
+            {'id': 'CLM-002', 'category': 'formal-check'},
+            {'id': 'CLM-003', 'category': 'test-enforced'},
+        ]}))
+        (self.root / 'evidence').mkdir()
+        for cid in ('CLM-001', 'CLM-002'):
+            (self.root / f'evidence/{cid}-mutant.json').write_text('{"mutant_killed": true}\n')
+        self.coverage = self.root / 'coverage.yml'
+        self.coverage.write_text(coverage([
+            entry('CLM-001'),
+            entry('CLM-001', spec='model.qnt::inv_b'),
+            entry('CLM-002'),
+        ]))
+        self.assertEqual(self.check('--sync')[0], 0)
+
+    def check(self, *args):
+        proc = subprocess.run([DRIFT, *args, self.coverage], cwd=self.root, capture_output=True, text=True)
+        return proc.returncode, json.loads(proc.stdout)
+
+    def rewrite(self, old, new):
+        text = self.coverage.read_text()
+        self.assertIn(old, text)
+        self.coverage.write_text(text.replace(old, new))
+
+    def test_multiple_invariants_for_one_claim_are_valid(self):
+        self.assertEqual(self.check()[1]['status'], 'CLEAN')
+
+    def test_missing_formal_claim_blocks_check_and_sync(self):
+        self.rewrite(entry('CLM-002'), '')
+        text = self.coverage.read_text()
+        self.coverage.write_text(text)
+        for args in [(), ('--sync',)]:
+            rc, result = self.check(*args)
+            self.assertEqual(rc, 2)
+            self.assertEqual(result['missing_ids'], ['CLM-002'])
+
+    def test_nonformal_id_is_rejected(self):
+        self.rewrite('CLM-002', 'CLM-003')
+        rc, result = self.check()
+        self.assertEqual(rc, 2)
+        self.assertEqual(result['unknown_ids'], ['CLM-003'])
+
+    def test_claims_source_is_required(self):
+        self.rewrite('claims_file: claims.yml\n', '')
+        self.assertEqual(self.check()[0], 2)
+
+    def test_nonpassing_result_is_incomplete(self):
+        self.rewrite(entry('CLM-001', spec='model.qnt::inv_b'), entry('CLM-001', spec='model.qnt::inv_b', result='INDETERMINATE'))
+        rc, result = self.check()
+        self.assertEqual(rc, 3)
+        self.assertEqual(result['status'], 'INCOMPLETE')
+        self.assertIn('non-passing-result', [p['kind'] for p in result['problems']])
+
+    def test_missing_mutant_evidence_is_incomplete(self):
+        (self.root / 'evidence/CLM-002-mutant.json').unlink()
+        rc, result = self.check()
+        self.assertEqual(rc, 3)
+        self.assertIn('unreadable-mutant-evidence', [p['kind'] for p in result['problems']])
+
+    def test_mutant_evidence_must_report_a_kill(self):
+        (self.root / 'evidence/CLM-002-mutant.json').write_text('{"mutant_killed": false}\n')
+        rc, result = self.check()
+        self.assertEqual(rc, 3)
+        self.assertIn('mutant-not-killed', [p['kind'] for p in result['problems']])
+
+    def test_evidence_must_be_a_json_object(self):
+        (self.root / 'evidence/CLM-002-mutant.json').write_text('[{"mutant_killed": true}]\n')
+        rc, result = self.check()
+        self.assertEqual(rc, 3)
+        self.assertIn('unreadable-mutant-evidence', [p['kind'] for p in result['problems']])
+
+    def test_stale_evidence_blocks_check_and_sync(self):
+        (self.root / 'model.qnt').write_text('v1\n')
+        (self.root / 'evidence/CLM-002-mutant.json').write_text(json.dumps({
+            'mutant_killed': True, 'spec': 'model.qnt', 'invariant': 'inv_a',
+            'spec_sha256': '0' * 64}))
+        for args in [(), ('--sync',)]:
+            rc, result = self.check(*args)
+            self.assertEqual(rc, 3)
+            self.assertIn('stale-mutant-evidence', [p['kind'] for p in result['problems']])
+        import hashlib
+        (self.root / 'evidence/CLM-002-mutant.json').write_text(json.dumps({
+            'mutant_killed': True, 'spec': 'model.qnt', 'invariant': 'inv_other',
+            'spec_sha256': hashlib.sha256(b'v1\n').hexdigest()}))
+        rc, result = self.check()
+        self.assertEqual(rc, 3)
+        self.assertIn('invariant', result['problems'][0]['reason'])
+
+    def test_pass_simulation_needs_human_approval(self):
+        self.rewrite(entry('CLM-002'), entry('CLM-002', result='PASS_SIMULATION'))
+        rc, result = self.check()
+        self.assertEqual(rc, 3)
+        self.assertIn('missing-decision_ref', [p['kind'] for p in result['problems']])
+        self.rewrite(entry('CLM-002', result='PASS_SIMULATION'),
+                     entry('CLM-002', result='PASS_SIMULATION', decision_ref='dec-1'))
+        self.assertEqual(self.check()[1]['status'], 'CLEAN')
+
+    def test_required_record_fields_are_checked(self):
+        self.rewrite('    assumptions: 入力は検証済みの境界を通る。\n', '')
+        rc, result = self.check()
+        self.assertEqual(rc, 3)
+        self.assertIn('missing-assumptions', [p['kind'] for p in result['problems']])
+
+    def test_paths_resolve_from_git_toplevel_in_a_subdirectory(self):
+        repo = self.root / 'repo'
+        (repo / 'specs/order/evidence').mkdir(parents=True)
+        (repo / 'docs/domain/order').mkdir(parents=True)
+        (repo / 'specs/order/model.qnt').write_text('module order {}\n')
+        (repo / 'docs/domain/order/claims.yml').write_text(json.dumps({'context': 'order', 'claims': [
+            {'id': 'CLM-001', 'category': 'formal-check'}]}))
+        (repo / 'specs/order/evidence/CLM-001-mutant.json').write_text('{"mutant_killed": true}\n')
+        cov = repo / 'specs/order/coverage.yml'
+        cov.write_text(
+            'claims_file: docs/domain/order/claims.yml\n'
+            'protected_paths:\n  - specs/order/model.qnt\nclaims:\n'
+            + entry('CLM-001', spec='specs/order/model.qnt::inv_a',
+                    evidence='specs/order/evidence/CLM-001-mutant.json')
+        )
+        subprocess.run(['git', 'init', '-q'], cwd=repo, check=True)
+        sync = subprocess.run([DRIFT, '--sync', 'coverage.yml'], cwd=cov.parent, capture_output=True, text=True)
+        self.assertEqual(sync.returncode, 0, sync.stdout + sync.stderr)
+        check = subprocess.run([DRIFT, 'coverage.yml'], cwd=cov.parent, capture_output=True, text=True)
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+        self.assertEqual(json.loads(check.stdout)['status'], 'CLEAN')
+
+    def test_witness_must_show_a_reachable_counterexample(self):
+        witness = self.root / 'evidence/wit_a.witness.json'
+        witness.write_text('{"status": "FAIL", "violation": true}\n')
+        marker = entry('CLM-002')
+        witnesses = (
+            'witnesses:\n'
+            '  - claim: CLM-002\n'
+            '    spec: model.qnt::wit_a\n'
+            '    mode: verify\n'
+            '    max_steps: 8\n'
+            '    scenario: 目標状態に到達できる。\n'
+            '    evidence: evidence/wit_a.witness.json\n'
+        )
+        text = self.coverage.read_text().replace(marker, marker + witnesses)
+        self.coverage.write_text(text)
+        self.assertEqual(self.check()[1]['status'], 'CLEAN')
+        witness.write_text('{"status": "PASS", "violation": false}\n')
+        rc, result = self.check()
+        self.assertEqual(rc, 3)
+        self.assertIn('witness-not-reachable', [p['kind'] for p in result['problems']])
+
+
+class ClaimsGate(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.claims = self.root / 'docs/domain/order/claims.yml'
+        self.claims.parent.mkdir(parents=True)
+        self.claims.write_text(json.dumps({'context': 'order', 'claims': [
+            {'id': 'CLM-001', 'statement': '不変条件', 'category': 'formal-check',
+             'enforcement': 'specs/order/model.qnt', 'status': 'verified'},
+            {'id': 'CLM-002', 'statement': '型の性質', 'category': 'type-enforced',
+             'enforcement': 'src/order.rs', 'status': 'verified'},
+        ]}))
+        self.coverage = self.root / 'specs/order/coverage.yml'
+        self.coverage.parent.mkdir(parents=True)
+
+    def check(self, *args):
+        proc = subprocess.run([CLAIMS, *args, self.claims], cwd=self.root, capture_output=True, text=True)
+        return proc.returncode, json.loads(proc.stdout)
+
+    def test_verified_formal_claim_needs_passing_coverage(self):
+        rc, result = self.check()
+        self.assertEqual(rc, 1)
+        self.assertEqual(result['gate'], 'PENDING')
+        self.assertTrue(any('CLM-001' in item for item in result['pending']))
+
+        self.coverage.write_text('claims_file: docs/domain/order/claims.yml\nclaims:\n'
+                                 '  - id: CLM-001\n    result: PASS\n')
+        rc, result = self.check()
+        self.assertEqual(rc, 0, result)
+        self.assertEqual(result['gate'], 'PASS')
+
+    def test_nonpassing_coverage_result_keeps_the_gate_pending(self):
+        self.coverage.write_text('claims_file: docs/domain/order/claims.yml\nclaims:\n'
+                                 '  - id: CLM-001\n    result: INDETERMINATE\n')
+        rc, result = self.check()
+        self.assertEqual(rc, 1)
+        self.assertTrue(any('CLM-001' in item and 'INDETERMINATE' in item for item in result['pending']))
+
+    def test_explicit_coverage_path_is_used(self):
+        alternate = self.root / 'other.yml'
+        alternate.write_text('claims:\n  - id: CLM-001\n    result: PASS\n')
+        rc, result = self.check('--coverage', str(alternate))
+        self.assertEqual(rc, 0, result)
+
+    def test_blocking_undecided_still_keeps_the_gate_pending(self):
+        self.coverage.write_text('claims:\n  - id: CLM-001\n    result: PASS\n')
+        data = json.loads(self.claims.read_text())
+        data['claims'].append({'id': 'CLM-003', 'statement': '未決定', 'category': 'undecided',
+                               'blocking': True, 'decision_ref': 'dec-1', 'status': 'blocked'})
+        self.claims.write_text(json.dumps(data))
+        rc, result = self.check()
+        self.assertEqual(rc, 1)
+        self.assertTrue(any('blocking undecided' in item for item in result['pending']))
+
+    def test_missing_explicit_coverage_file_is_invalid(self):
+        proc = subprocess.run([CLAIMS, '--coverage', str(self.root / 'absent.yml'), self.claims],
+                              cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 2)
+
+
+class Audit(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / 'core/tests').mkdir(parents=True)
+        (self.root / 'core/lib.rs').write_text('match value {\n    _ => (),\n}\n')
+        (self.root / 'core/tests/lib.rs').write_text('match value {\n    _ => (),\n}\n')
+        (self.root / 'app').mkdir()
+        (self.root / 'app/main.rs').write_text('match value {\n    _ => (),\n}\n')
+
+    def run_audit(self, *args):
+        proc = subprocess.run([AUDIT, *args], cwd=self.root, capture_output=True, text=True)
+        return proc.returncode, proc.stdout
+
+    def test_admit_is_reported_only_in_proof_files(self):
+        (self.root / 'app/main.rs').write_text('fn main() { admit(); }\n')
+        (self.root / 'proof').mkdir()
+        (self.root / 'proof/model.lean').write_text('theorem t : True := by admit\n')
+        rc, out = self.run_audit('app', 'proof')
+        self.assertEqual(rc, 0)
+        self.assertIn('CE-PROOF', out)
+        self.assertIn('proof/model.lean', out)
+        self.assertNotIn('app/main.rs', out.split('CE-PROOF')[1])
+
+    def test_wildcard_arms_are_limited_to_the_core_and_exclude_tests(self):
+        rc, out = self.run_audit('--core', 'core', 'core', 'app')
+        self.assertEqual(rc, 0)
+        a8 = out.split('== A8:')[1]
+        self.assertIn('core/lib.rs', a8)
+        self.assertNotIn('core/tests/lib.rs', a8)
+        self.assertNotIn('app/main.rs', a8)
+
+    def test_dense_file_rule_is_not_numeric(self):
+        rc, out = self.run_audit('core')
+        self.assertEqual(rc, 0)
+        self.assertNotIn('A17', out)
+
+    def test_diff_lists_changed_verification_files(self):
+        subprocess.run(['git', 'init', '-q'], cwd=self.root, check=True)
+        subprocess.run(['git', 'add', '-A'], cwd=self.root, check=True)
+        subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'],
+                       cwd=self.root, check=True)
+        (self.root / 'scripts').mkdir()
+        (self.root / 'scripts/gate.sh').write_text('#!/bin/sh\nexit 0\n')
+        cov = self.root / 'coverage.yml'
+        cov.write_text('claims: []\n')
+        (self.root / 'app/main.rs').unlink()
+        rc, out = self.run_audit('--diff', 'HEAD', '.')
+        self.assertEqual(rc, 0, out)
+        section = out.split('VERIFY-FILES')[1]
+        self.assertIn('scripts/gate.sh', section)
+        self.assertIn('coverage.yml', section)
+
+    def test_diff_lists_committed_verification_files(self):
+        git = ['git', '-c', 'user.name=t', '-c', 'user.email=t@t']
+        subprocess.run(['git', 'init', '-q'], cwd=self.root, check=True)
+        subprocess.run(['git', 'add', '-A'], cwd=self.root, check=True)
+        subprocess.run([*git, 'commit', '-qm', 'init'], cwd=self.root, check=True)
+        (self.root / 'claims.yml').write_text('claims: []\n')
+        subprocess.run(['git', 'add', '-A'], cwd=self.root, check=True)
+        subprocess.run([*git, 'commit', '-qm', 'relax'], cwd=self.root, check=True)
+        rc, out = self.run_audit('--diff', 'HEAD~1', '.')
+        self.assertEqual(rc, 0, out)
+        self.assertIn('claims.yml', out.split('VERIFY-FILES')[1])
+
+    def test_unknown_diff_base_is_an_error(self):
+        subprocess.run(['git', 'init', '-q'], cwd=self.root, check=True)
+        rc, _ = self.run_audit('--diff', 'no-such-ref', '.')
+        self.assertEqual(rc, 2)
+
+
+class QuintRunner(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.spec = self.root / 'model.qnt'
+        self.spec.write_text('module model {}\n')
+
+    def run_quint(self, *args, path=None):
+        env = {**os.environ}
+        if path is not None:
+            env['PATH'] = path
+        return subprocess.run([shutil.which('bash'), QUINT, *args], cwd=self.root, capture_output=True, text=True, env=env)
+
+    def test_invalid_mode_exits_indeterminate(self):
+        proc = self.run_quint('--mode', 'nope', str(self.spec), 'inv_a')
+        self.assertEqual(proc.returncode, 2)
+        self.assertEqual(json.loads(proc.stdout)['status'], 'INDETERMINATE')
+
+    def test_missing_spec_exits_indeterminate(self):
+        proc = self.run_quint(str(self.root / 'absent.qnt'), 'inv_a')
+        self.assertEqual(proc.returncode, 2)
+        self.assertEqual(json.loads(proc.stdout)['status'], 'INDETERMINATE')
+
+    def test_missing_quint_is_indeterminate_without_running_the_model(self):
+        bin_dir = self.root / 'bin'
+        bin_dir.mkdir()
+        (bin_dir / 'python3').symlink_to(sys.executable)
+        proc = self.run_quint(str(self.spec), 'inv_a', path=str(bin_dir))
+        self.assertEqual(proc.returncode, 2)
+        result = json.loads(proc.stdout)
+        self.assertEqual(result['status'], 'INDETERMINATE')
+        self.assertIn('not installed', result['reason'])
+
+
+class Mutant(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.spec = self.root / 'model.qnt'
+        self.spec.write_text('module model {\n  val guard = true\n}\n')
+        self.runner = self.root / 'runner.py'
+        self.runner.write_text(
+            'import json, sys\n'
+            'text = open(sys.argv[1]).read()\n'
+            'if "guard = false" in text:\n'
+            '    print(json.dumps({"status": "FAIL", "violation": True}))\n'
+            '    sys.exit(1)\n'
+            'print(json.dumps({"status": "PASS"}))\n'
+        )
+
+    def check(self, *extra):
+        cmd = [sys.executable, MUTANT, '--file', str(self.spec), '--old', 'guard = true',
+               '--new', 'guard = false', *extra, '--', sys.executable, str(self.runner), '{spec}']
+        proc = subprocess.run(cmd, cwd=self.root, capture_output=True, text=True)
+        return proc.returncode, json.loads(proc.stdout)
+
+    def test_baseline_mutation_and_cleanup_run_as_one_step(self):
+        rc, result = self.check()
+        self.assertEqual(rc, 0, result)
+        self.assertTrue(result['mutant_killed'])
+        self.assertEqual(result['baseline_status'], 'PASS')
+        self.assertEqual(list(self.root.glob('*_mutant_*.qnt')), [])
+
+    def test_surviving_mutant_is_reported(self):
+        self.runner.write_text('import json\nprint(json.dumps({"status": "PASS"}))\n')
+        rc, result = self.check()
+        self.assertEqual(rc, 1)
+        self.assertFalse(result['mutant_killed'])
+        self.assertIn('survived', result['reason'])
+
+    def test_failing_original_is_not_a_kill(self):
+        self.runner.write_text('import json\nprint(json.dumps({"status": "FAIL", "violation": True}))\n')
+        rc, result = self.check()
+        self.assertEqual(rc, 1)
+        self.assertIn('did not pass', result['reason'])
+
+    def test_kill_record_carries_the_spec_hash(self):
+        import hashlib
+        rc, result = self.check()
+        self.assertEqual(rc, 0, result)
+        self.assertEqual(result['spec_sha256'], hashlib.sha256(self.spec.read_bytes()).hexdigest())
+
+    def test_edits_without_file_are_invalid(self):
+        cmd = [sys.executable, MUTANT, '--old', 'guard = true', '--new', 'guard = false',
+               '--', sys.executable, str(self.runner), str(self.spec)]
+        proc = subprocess.run(cmd, cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 2)
+
+    def test_sigterm_removes_the_temporary_mutant(self):
+        self.runner.write_text(
+            'import json, sys, time\n'
+            'if "mutant" in sys.argv[1]:\n'
+            '    time.sleep(30)\n'
+            'print(json.dumps({"status": "PASS"}))\n'
+        )
+        cmd = [sys.executable, MUTANT, '--file', str(self.spec), '--old', 'guard = true',
+               '--new', 'guard = false', '--', sys.executable, str(self.runner), '{spec}']
+        proc = subprocess.Popen(cmd, cwd=self.root, stdout=subprocess.DEVNULL)
+        import time
+        deadline = time.time() + 10
+        while not list(self.root.glob('*_mutant_*.qnt')) and time.time() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(list(self.root.glob('*_mutant_*.qnt')))
+        proc.terminate()
+        proc.wait(timeout=10)
+        self.assertEqual(list(self.root.glob('*_mutant_*.qnt')), [])
+
+    def test_unknown_edit_is_invalid(self):
+        cmd = [sys.executable, MUTANT, '--file', str(self.spec), '--old', 'absent',
+               '--new', 'x', '--', sys.executable, str(self.runner), '{spec}']
+        proc = subprocess.run(cmd, cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 2)
+
+    def test_unchanged_mutation_is_invalid(self):
+        cmd = [sys.executable, MUTANT, '--file', str(self.spec), '--old', 'guard = true',
+               '--new', 'guard = true', '--', sys.executable, str(self.runner), '{spec}']
+        proc = subprocess.run(cmd, cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 2)
+
+    def test_single_run_mode_works(self):
+        mutant = self.root / 'model_mutant.qnt'
+        mutant.write_text('val guard = false\n')
+        proc = subprocess.run([sys.executable, MUTANT, '--', sys.executable, str(self.runner), str(mutant)],
+                              cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertTrue(json.loads(proc.stdout)['mutant_killed'])
+
+
+class ImplMutant(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name)
+        (self.repo / 'store.py').write_text('def accepts(expected, actual):\n    return expected == actual  # guard\n')
+        (self.repo / 'check.py').write_text(
+            'import store\nassert store.accepts(2, 2)\nassert not store.accepts(1, 2), "stale_writer_rejected"\n')
+        git = ['git', '-c', 'user.name=t', '-c', 'user.email=t@t']
+        subprocess.run(['git', 'init', '-q'], cwd=self.repo, check=True)
+        subprocess.run([*git, 'add', '-A'], cwd=self.repo, check=True)
+        subprocess.run([*git, 'commit', '-qm', 'init'], cwd=self.repo, check=True)
+
+    def mutate(self, old, new, expect='stale_writer_rejected'):
+        before = subprocess.run(['git', 'status', '--porcelain'], cwd=self.repo, capture_output=True).stdout
+        proc = subprocess.run([sys.executable, IMPL_MUTANT, '--file', 'store.py', '--old', old, '--new', new,
+                               '--expect', expect, '--', sys.executable, 'check.py'],
+                              cwd=self.repo, capture_output=True, text=True)
+        after = subprocess.run(['git', 'status', '--porcelain'], cwd=self.repo, capture_output=True).stdout
+        self.assertEqual(before, after)
+        return proc.returncode, json.loads(proc.stdout)
+
+    def test_removed_guard_is_killed_without_touching_worktree(self):
+        rc, result = self.mutate('expected == actual', 'True')
+        self.assertEqual(rc, 0, result)
+        self.assertTrue(result['killed'] and result['worktree_unchanged'])
+        self.assertIn('== actual', (self.repo / 'store.py').read_text())
+
+    def test_surviving_mutation_is_reported(self):
+        rc, result = self.mutate('# guard', '# changed')
+        self.assertEqual(rc, 1)
+        self.assertIn('still passes', result['reason'])
+
+    def test_unrelated_failure_does_not_count(self):
+        rc, result = self.mutate('expected == actual', 'expected ==')
+        self.assertEqual(rc, 1)
+        self.assertFalse(result['expected_output_seen'])
+
+    def test_uncommitted_changes_are_included(self):
+        (self.repo / 'store.py').write_text('def accepts(expected, actual):\n    return actual == expected\n')
+        rc, result = self.mutate('actual == expected', 'True')
+        self.assertEqual(rc, 0, result)
+
+    def test_failing_baseline_is_rejected(self):
+        (self.repo / 'check.py').write_text('raise SystemExit(1)\n')
+        rc, result = self.mutate('expected == actual', 'True')
+        self.assertEqual(rc, 1)
+        self.assertIn('unmodified copy', result['reason'])
+
+    def test_copies_get_fresh_mtimes_for_build_caches(self):
+        os.utime(self.repo / 'store.py', (946684800, 946684800))
+        (self.repo / 'check.py').write_text(
+            'import os, store\nassert os.path.getmtime("store.py") > 1500000000, "stale_mtime"\n'
+            'assert not store.accepts(1, 2), "stale_writer_rejected"\n')
+        rc, result = self.mutate('expected == actual', 'True')
+        self.assertEqual(rc, 0, result)
+
+    def test_ambiguous_target_is_invalid(self):
+        rc, result = self.mutate('actual', 'x')
+        self.assertEqual(rc, 2)
+
+
+if __name__ == '__main__':
+    unittest.main()

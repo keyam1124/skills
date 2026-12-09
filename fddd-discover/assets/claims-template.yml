@@ -1,0 +1,30 @@
+# Claims: <context>
+# 検査: リポジトリのルートで <fddd-discover>/scripts/check_claims.sh docs/domain/<context>/claims.yml（<fddd-discover> は fddd-discover スキルのディレクトリ）
+#
+# category: type-enforced | formal-check | test-enforced | undecided
+# status:   open（未検証） → verified（検証・実装完了） / blocked（undecided のみ）
+context: <context>
+
+claims:
+  - id: CLM-001
+    section: <見出し（任意）>
+    statement: <不変条件や業務規則の主張>
+    category: type-enforced
+    enforcement: <Type / Signature>
+    status: open
+  - id: CLM-002
+    statement: <並行・複数ステップ・横断ルール>
+    category: formal-check
+    enforcement: specs/<context>/*.qnt
+    status: open
+  - id: CLM-003
+    statement: <テストで検証する境界・振る舞い>
+    category: test-enforced
+    enforcement: tests/...
+    status: open
+  - id: CLM-004
+    statement: "[確認必要] <大手戻りにつながる未決定の業務ルール>"
+    category: undecided
+    decision_ref: <Decision ID> # blocking: true では必須、blocking: false では任意
+    blocking: true              # true は下流工程のブロッカー、false は非ブロッキング保留（status: open 可）
+    status: blocked
