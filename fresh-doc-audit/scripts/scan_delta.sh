@@ -67,7 +67,7 @@ done
 
 pattern='廃止|以前は|変更前|旧仕様|旧形式|から変更|の代わりに|なくなった|削除した|不要になった|は持たず|は持たない|を挟まない|\b(no longer|previously|used to|replaced by|deprecated|formerly|anymore|no more|instead of|(was|were|has been|have been) (removed|renamed|dropped))\b'
 
-hits=$(grep -rnE --include='*.md' "${exclude_args[@]}" -e "$pattern" "${paths[@]}" 2>/dev/null || true)
+hits=$(grep -rnHE --include='*.md' "${exclude_args[@]}" -e "$pattern" "${paths[@]}" 2>/dev/null || true)
 
 if [ -n "$hits" ]; then
   n=$(printf '%s\n' "$hits" | wc -l | tr -d ' ')

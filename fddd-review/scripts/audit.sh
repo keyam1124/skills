@@ -65,7 +65,7 @@ total=0
 report() { # id, description, pattern, dirs...
   local id="$1" desc="$2" pattern="$3"; shift 3
   local out
-  out=$(grep -rnE \
+  out=$(grep -rnHE \
     --exclude-dir=target --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=.venv \
     --include='*.rs' --include='*.ts' --include='*.tsx' --include='*.go' --include='*.py' \
     --include='*.lean' --include='*.dfy' --include='*.qnt' \
@@ -81,7 +81,7 @@ report() { # id, description, pattern, dirs...
 report_core() { # id, description, pattern, dirs...
   local id="$1" desc="$2" pattern="$3"; shift 3
   local out
-  out=$(grep -rnE \
+  out=$(grep -rnHE \
     --exclude-dir=target --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=.venv \
     --exclude-dir=tests --exclude-dir=test \
     --exclude='*_test.rs' --exclude='test_*.rs' --exclude='*_tests.rs' --exclude='tests.rs' \
@@ -98,7 +98,7 @@ report_core() { # id, description, pattern, dirs...
 report_proof() { # id, description, pattern, dirs...
   local id="$1" desc="$2" pattern="$3"; shift 3
   local out
-  out=$(grep -rnE \
+  out=$(grep -rnHE \
     --exclude-dir=target --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=.venv \
     --include='*.lean' --include='*.v' --include='*.dfy' \
     -e "$pattern" "$@" 2>/dev/null || true)

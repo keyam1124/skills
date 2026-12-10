@@ -299,6 +299,14 @@ class Audit(unittest.TestCase):
         self.assertNotIn('core/tests/lib.rs', a8)
         self.assertNotIn('app/main.rs', a8)
 
+    def test_single_file_target_keeps_the_filename(self):
+        (self.root / 'proof').mkdir()
+        (self.root / 'proof/model.lean').write_text('theorem t : True := by admit\n')
+        rc, out = self.run_audit('--core', 'core/lib.rs', 'proof/model.lean')
+        self.assertEqual(rc, 0)
+        self.assertIn('core/lib.rs:2:', out.split('== A8:')[1])
+        self.assertIn('proof/model.lean:1:', out.split('CE-PROOF')[1])
+
     def test_dense_file_rule_is_not_numeric(self):
         rc, out = self.run_audit('core')
         self.assertEqual(rc, 0)
