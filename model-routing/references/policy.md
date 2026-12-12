@@ -2,18 +2,12 @@
 
 The exact order of decisions, and the cases that are easy to get wrong.
 
-## Resolve
+## Select a primary
 
-```
-task
-  -> role      first `when` that matches the dominant work
-  -> targets   role.use, filtered by vendor and availability
-  -> target    select: first | all | cross_vendor
-  -> effort    target.effort + at most one adjustment; a positive delta never lowers the base
-  -> account   target.model.account
-```
+Use `models.<id>.vendor`, falling back to the model account's `provider`. Apply `vendor: different_from_parent` and `select: cross_vendor` before checking availability. When the parent vendor is unknown, report the skipped check and keep the candidates. If the vendor filter removes every candidate, stop.
 
-Stop at the first step that cannot produce an eligible target. A role with no eligible target is a routing failure, not permission to use the parent model.
+- `first` (default) and `cross_vendor` select one target. Prefer a user-named eligible candidate, otherwise use file order. If no candidate is usable and at least one reachable candidate is capped or blocked, start fallback from the preferred reachable candidate. If none are reachable, report the missing adapters and stop.
+- `all` runs one seat per eligible target. Drop unavailable seats without replacement, including seats that fail after retries. Require at least two seats before dispatch and for a panel result. Each seat uses the same preflight checks.
 
 ## Preflight
 
@@ -37,50 +31,44 @@ A cap that names the account is account-wide. If `openai-sub` is capped, these a
 
 Do not probe a capped account to see if it recovered early. Use the recorded `retry_after`.
 
+Check the adapter and any model-specific limits as well as the account. Use `state.py check <account>` (exit 0 for usable, 3 for unavailable). Stop on a state read error.
+
+## Failure handling
+
+- `quota` and `auth` proceed directly to the state rules below. For `rate`, wait 30–60 seconds or the indicated delay and retry once. For `transient`, retry once. For `model-missing`, report the rejected slug and skip it for this run.
+- For `task`, retry once with evidence and missing context. Raise effort by at most one supported step within the configured ceiling. A second task failure permits one final chain attempt on the same account under the filters below. Report the evidence and stop after that attempt. Task failures leave account state unchanged.
+- Classify each new failure. Apply state changes before considering another target. A panel uses its seat rule above. For a single target, use the following chain when the primary is unavailable due to a limit or block, or after handling a failure.
+
 ## Fallback
 
+Use the policy's `max_hops` and `fallback_forms`, then the corresponding defaults. With neither hop limit set, walk the chain once. Keep one cursor and attempt count for the entire task. A retry on the same target consumes no hop. `max_hops: 0` allows zero switches.
+
 ```
-if primary is unusable:
-    if policy.on_limit == "stop": report and stop
-    else: start at chain[0]
-
-on a classified failure:
-    quota  -> record cap; if stop: report and stop; else walk chain
-    rate   -> wait once; retry; on a second hit record cooldown and walk chain
-    auth   -> record block; if stop: report and stop; else walk chain
-    model  -> walk chain (do not record an account state)
-    transient -> retry once; then walk chain
-
-walk chain:
-    hops = 0
-    current_form = accounts[primary.model.account].form
-    for target in chain:
-        skip if target == primary
-        skip if its account is unusable
-        skip if no adapter exists
-        skip if its form not in fallback_forms
-        skip if require_different_vendor and vendor == parent_vendor
-        target_form = accounts[target.model.account].form
-        if confirm_cross_form and target_form != current_form: stop and report the hop
-        dispatch
-        current_form = target_form
-        hops += 1
-        if success: return
-        if hops >= max_hops: stop
-    report every skipped target and why
+if policy.on_limit == "stop": report and stop
+previous = primary
+hops = 0
+for target in chain:
+    if hops >= max_hops: break
+    skip primary and targets already tried
+    skip manual targets, missing adapters and rejected slugs
+    skip unavailable accounts and models capped for this run
+    skip vendors excluded by the role or policy.require_different_vendor
+    skip forms outside fallback_forms
+    if task escalation and account(target) != account(previous): skip
+    if confirm_cross_form and form(target) != form(previous): pause for approval
+    announce the switch and dispatch
+    hops += 1
+    previous = target
+    if success: return
+    classify failure and update state
+    if final task attempt: break
+    apply failure handling before continuing
+report attempts and skipped candidates
 ```
-
-`max_hops` counts dispatches, not skips. A chain of five targets where three accounts are capped costs at most `max_hops` real attempts.
-
-`fallback_forms` defaults to `defaults.fallback_forms` and a policy may override it. It filters chain hops only; a role's primary target runs regardless. With `[subscription]`, an API account is a valid account type but never a fallback.
-
-A `manual` agent has no automated adapter, so it is always skipped as a fallback hop. Antigravity is not manual: it uses `agy -p` through `kind: cli`.
-
-Form is `accounts[<model.account>].form`; it is not a field on a target. `confirm_cross_form` is checked against the **previous attempt's** form, not the primary's. Before the first attempt, the previous form is the primary's. A subscription → API → subscription walk asks twice if both crossings are configured.
 
 ## State
 
-The state file is a cache of observed limits, not a scheduler.
+Use `python3 ~/.agents/skills/model-routing/scripts/state.py` with `cap <account> --kind quota|rate|auth`. Prefer `--until` with an ISO reset timestamp, otherwise pass `--minutes` for a custom cooldown (defaults are 300 for quota and 15 for rate). Keep one entry per account and the latest 20 events. Store only non-sensitive diagnostic details.
 
 - `quota` → `status: capped`, `retry_after` = parsed reset or `now + defaults.cooldown`.
 - `rate` (second hit) → `status: capped`, `kind: rate`, `retry_after` = `now + defaults.rate_cooldown` (15m) or the `retry-after` value.
@@ -92,7 +80,7 @@ Never write a cap for a `model-missing` or `task` failure. A bad model id is a c
 
 A model-specific cap is not an account cap. If the error names one model (a weekly Opus limit, for example), skip every target of that model for this run, including panel seats, and follow the policy to another model. Another model on the same account is eligible. Do not write an account entry. Write the account cap only when the error names the account or the plan, or a window shared across the account.
 
-If two runs hit the same account at once, last write wins. That is acceptable: both observed the same cap. Do not add locking to a personal routing cache.
+Serialize state updates. Use `clear <account>` after success for an expired cap. Reserve clearing an auth block for a human.
 
 ## Worked cases
 
@@ -107,7 +95,7 @@ The task restarts from scratch on the new target with the same brief. Do not han
 
 ### 2. A subscription cap with no fallback
 
-`review` runs on `astra-med`. Codex returns `You've hit your usage limit. Try again at 3:00 PM.` Record `openai-sub` capped until 15:00. `independent` has a chain, so continue to `opus-high`. If the policy were `no-fallback`, stop and report:
+For a DeepSeek parent, `review` runs on `astra-med`. Codex returns `You've hit your usage limit. Try again at 3:00 PM.` Record `openai-sub` capped until 15:00. `independent` has a chain, so skip the capped `astra-high` and continue to `opus-high`. If the policy were `no-fallback`, stop and report:
 
 ```
 stopped: astra-med (openai-sub quota, retry_after=2026-12-11T15:00:00Z)
@@ -122,7 +110,7 @@ Do not silently run the review on the parent model.
 
 ### 4. Rejected model id
 
-A target's slug is wrong for the installed CLI (`model not found`). Do not mark the account and do not retry the same slug. Move to the next target and report the bad slug. Fix the config before the next run.
+A target's slug is wrong for the installed CLI (`model not found`). Do not mark the account and do not retry the same slug. Report the bad slug and apply the fallback policy. Fix the config before the next run.
 
 ### 5. Panel seat capped
 
@@ -142,20 +130,20 @@ Below two seats, stop and report that the panel cannot run. A one-model panel is
 
 `judgment` runs on `opus-high`. Claude Code returns a weekly Opus limit while Sonnet still answers. Skip every Opus target for the rest of the run, including `opus-max`. `standard` walks to `astra-med` (a different account) first, then `sonnet-high` (the same account, now eligible). Do not mark `anthropic-sub` capped; the account still works.
 
-### 8. API is a type, not a fallback
+### 8. Subscription-only fallback
 
 `standard` lists `astra-med`, `sonnet-high`, `opus-high`, and `flash-high`. `fallback_forms: [subscription]`. Add an API target to the chain, for example a metered `gpt-api` on `form: api`. The resolver skips it with the other ineligible hops and continues to the next subscription target. Do not mark the account and do not ask; the policy already excludes it. Report the skip as `form not allowed`.
 
-### 9. Task failure, not a limit
+### 9. Failing test
 
-The implementation compiles but a test fails. That is a `task` failure. Retry once on the same target with the failing test and the relevant code. If it fails again, move to the next target in the policy chain. If that target also fails, stop and report every attempt. Do not record an account cap and do not touch `confirm_cross_form`.
+`implementation` on `flash-high` fails the same test twice. The example `standard` chain offers only other accounts and the original target. Report both failures and stop. An eligible same-account alternative would get one final attempt.
 
 ## Effort adjustment
 
-Apply at most one rule. A role's target already encodes the normal level; adjustment is for the exceptional case the role cannot know in advance.
+Apply the first matching `allocation.effort_adjust` rule. Record `effort=inherited` when the tool cannot set effort. A role's target already encodes the normal level; adjustment is for the exceptional case the role cannot know in advance.
 
 ```
-base = target.effort
+base = effective = target.effort
 if delta > 0: effective = max(base, min(base + delta, ceiling))
 if delta < 0: effective = min(base, max(base + delta, floor))
 effective = highest level in model.efforts <= effective
@@ -178,7 +166,7 @@ An explicit target at `max` stays at `max`; the ceiling does not demote a delibe
 Every dispatch ends with enough information that a reader can reproduce the choice:
 
 ```
-route: role=implementation target=flash-high agent=dsh model=deepseek-v4.1-flash effort=high account=opencode-go form=api
+route: role=implementation target=flash-high agent=dsh model=deepseek-v4.1-flash effort=high account=opencode-go form=subscription
 ```
 
 On a switch:

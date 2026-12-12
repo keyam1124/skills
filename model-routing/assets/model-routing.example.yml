@@ -5,15 +5,14 @@
 # Assignment unit = target: agent + model + effort. The model points at an
 # account, and the account carries the provider and billing form.
 version: 1
-updated: 2026-12-11
+updated: "2026-12-11"
 
 defaults:
   role: implementation
   max_hops: 2
   cooldown: 5h          # quota with no reset time
   rate_cooldown: 15m    # second rate limit, no retry-after
-  # API is a schema type, not a fallback on this machine. A chain hop whose
-  # account form is not listed here is skipped.
+  # This example allows only subscription accounts for fallback.
   fallback_forms: [subscription]
   # true: stop before a fallback that changes account form.
   confirm_cross_form: false
@@ -53,16 +52,6 @@ accounts:
     agents: [dsh, pi]
     limit_windows: [5h, monthly]
     signals: ["usage limit", "rate limit", "429", "5h limit", "monthly limit"]
-
-  # "api" is a schema type, not a route on this machine. If a metered
-  # account is ever added, give it form: api and keep "api" out of
-  # defaults.fallback_forms.
-  # openai-api:
-  #   provider: openai
-  #   form: api
-  #   plan: pay-as-you-go
-  #   billing: metered
-  #   agents: [codex, pi]
 
   ollama:
     provider: ollama
@@ -137,7 +126,6 @@ agents:
     kind: cli
     native_tool: spawn_agent
     command: 'codex exec -m {slug} -c model_reasoning_effort={effort} - < {prompt_file}'
-    notes: "DSH OAR has no Astra runtime yet; from DSH this uses codex exec. Add an Astra OAR runtime before preferring OAR."
 
   claude-code:
     kind: cli

@@ -5,15 +5,14 @@
 # 割当の単位 = ターゲット: エージェント + モデル + Effort。モデルはアカウントを
 # 指し、アカウントがプロバイダーと課金形態を持つ。
 version: 1
-updated: 2026-12-11
+updated: "2026-12-11"
 
 defaults:
   role: implementation
   max_hops: 2
   cooldown: 5h          # リセット時刻の無い quota 用
   rate_cooldown: 15m    # retry-after の無い2回目の rate 制限用
-  # API はスキーマ上の種別であり、このマシンではフォールバックしない。
-  # ここに無い形態のアカウントはチェーンのホップから飛ばす。
+  # この例ではサブスクだけをフォールバックに使う。
   fallback_forms: [subscription]
   # true: アカウントの形態が変わるフォールバックの前に止まる。
   confirm_cross_form: false
@@ -53,15 +52,6 @@ accounts:
     agents: [dsh, pi]
     limit_windows: [5h, monthly]
     signals: ["usage limit", "rate limit", "429", "5h limit", "monthly limit"]
-
-  # "api" はスキーマ上の種別であり、このマシンの経路ではない。従量アカウントを
-  # 追加するなら form: api にし、defaults.fallback_forms に "api" を入れない。
-  # openai-api:
-  #   provider: openai
-  #   form: api
-  #   plan: pay-as-you-go
-  #   billing: metered
-  #   agents: [codex, pi]
 
   ollama:
     provider: ollama
@@ -136,7 +126,6 @@ agents:
     kind: cli
     native_tool: spawn_agent
     command: 'codex exec -m {slug} -c model_reasoning_effort={effort} - < {prompt_file}'
-    notes: "DSH OAR にはまだ Astra ランタイムが無いため、DSH からは codex exec を使う。OAR を優先する前に Astra 用ランタイムを追加する。"
 
   claude-code:
     kind: cli

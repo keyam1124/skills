@@ -2,18 +2,12 @@
 
 決定の正確な順序と、間違えやすいケース。
 
-## 解決
+## 主ターゲットの選択
 
-```
-task
-  -> role      主たる作業に合う最初の `when`
-  -> targets   role.use をベンダーと可用性で絞る
-  -> target    select: first | all | cross_vendor
-  -> effort    target.effort + 最大1つの調整。正の差分は基準を下げない
-  -> account   target.model.account
-```
+`models.<id>.vendor` を使い、省略時はモデルのアカウントの `provider` を使う。利用可否の確認前に `vendor: different_from_parent` と `select: cross_vendor` を適用する。親のベンダーが不明なら検査を省略したことを伝え、候補を残す。ベンダーの条件で候補がゼロになれば停止する。
 
-適格なターゲットを作れない最初の段階で止まる。適格なターゲットの無い役割はルーティング失敗であり、親モデルを使う許可ではない。
+- `first`（既定）と `cross_vendor` は1件を選ぶ。適格な候補のうちユーザー指定を優先し、それ以外は記載順に選ぶ。利用可能な候補がなく、接続可能な候補が上限または認証ブロックで使えない場合は、接続可能な最優先候補を起点にフォールバックを判定する。全候補に接続できない場合は不足するアダプタを報告して停止する。
+- `all` は適格なターゲットごとに1席を割り当てる。全席で同じ事前確認を行う。利用できない席や再試行後も失敗した席は代替せずに外す。開始時と結果報告時の両方で2席以上を必要とする。
 
 ## 事前確認
 
@@ -37,50 +31,44 @@ usable   otherwise
 
 上限中アカウントが早く回復したか確かめるために叩かない。記録した `retry_after` を使う。
 
+アカウントに加えてアダプタとモデル固有の上限を確認する。`state.py check <account>` は利用可能なら0、利用不可なら3を返す。状態の読み取りエラーでは停止する。
+
+## 失敗時の処理
+
+- `quota` と `auth` は下記の状態更新に進む。`rate` は指定時間または30〜60秒待って1回、`transient` はそのまま1回再試行する。`model-missing` は拒否されたスラッグを報告し、今回の実行では以降の候補から外す。
+- `task` は失敗の証拠と不足した情報を添えて1回再試行する。Effort を上げる場合は設定上限内で対応する1段階までとする。再びタスクが失敗したら、下記の条件を満たす同一アカウント内の候補で最後に1回だけ試し、証拠を報告して終了する。タスク失敗時はアカウント状態を維持する。
+- 失敗するたびに分類し、次の候補を検討する前に状態を更新する。パネルには上記の席の規則を使う。単独実行では、上限や認証ブロックで主ターゲットが使えない場合、または失敗時の処理を終えた場合に次のチェーンを使う。
+
 ## フォールバック
 
+`max_hops` と `fallback_forms` はポリシーの値を優先し、省略時は対応する既定値を使う。どちらにも回数の指定がなければチェーンを一巡する。タスク全体で走査位置と試行数を保持する。同じターゲットでの再試行は数えない。`max_hops: 0` なら切り替えは0回。
+
 ```
-if primary is unusable:
-    if policy.on_limit == "stop": report and stop
-    else: start at chain[0]
-
-on a classified failure:
-    quota  -> record cap; if stop: report and stop; else walk chain
-    rate   -> wait once; retry; on a second hit record cooldown and walk chain
-    auth   -> record block; if stop: report and stop; else walk chain
-    model  -> walk chain (do not record an account state)
-    transient -> retry once; then walk chain
-
-walk chain:
-    hops = 0
-    current_form = accounts[primary.model.account].form
-    for target in chain:
-        skip if target == primary
-        skip if its account is unusable
-        skip if no adapter exists
-        skip if its form not in fallback_forms
-        skip if require_different_vendor and vendor == parent_vendor
-        target_form = accounts[target.model.account].form
-        if confirm_cross_form and target_form != current_form: stop and report the hop
-        dispatch
-        current_form = target_form
-        hops += 1
-        if success: return
-        if hops >= max_hops: stop
-    report every skipped target and why
+if policy.on_limit == "stop": report and stop
+previous = primary
+hops = 0
+for target in chain:
+    if hops >= max_hops: break
+    skip primary and targets already tried
+    skip manual targets, missing adapters and rejected slugs
+    skip unavailable accounts and models capped for this run
+    skip vendors excluded by the role or policy.require_different_vendor
+    skip forms outside fallback_forms
+    if task escalation and account(target) != account(previous): skip
+    if confirm_cross_form and form(target) != form(previous): pause for approval
+    announce the switch and dispatch
+    hops += 1
+    previous = target
+    if success: return
+    classify failure and update state
+    if final task attempt: break
+    apply failure handling before continuing
+report attempts and skipped candidates
 ```
-
-`max_hops` は派遣を数え、スキップは数えない。5つのターゲットのチェーンで3つのアカウントが上限中なら、実際の試行は最大 `max_hops` 回。
-
-`fallback_forms` は `defaults.fallback_forms` を既定とし、ポリシーが上書きできる。チェーンのホップだけを絞り、役割の主ターゲットは実行される。`[subscription]` なら API アカウントは有効な種別だがフォールバックにはならない。
-
-`manual` エージェントは自動アダプタを持たないため、フォールバックのホップとしては常に飛ばす。Antigravity は manual ではない。`agy -p` を `kind: cli` で使う。
-
-`confirm_cross_form` は **直前の試行** の形態と比べる。主ターゲットの形態ではない。最初の試行前は、直前の形態は主ターゲットのもの。サブスク → API → サブスクと渡るなら、両方の境界で確認する。
 
 ## 状態
 
-状態ファイルは観測した上限のキャッシュであり、スケジューラーではない。
+`python3 ~/.agents/skills/model-routing/scripts/state.py` に `cap <account> --kind quota|rate|auth` を渡す。リセット時刻があれば ISO 形式で `--until` に指定し、それ以外で待ち時間を変更する場合は `--minutes` を使う（既定は quota が300分、rate が15分）。アカウントごとに1件と最新のイベント20件を保持する。診断情報は機密を含まないものに限る。
 
 - `quota` → `status: capped`、`retry_after` = 読んだリセット時刻、または `now + defaults.cooldown`。
 - `rate`（2回目）→ `status: capped`、`kind: rate`、`retry_after` = `now + defaults.rate_cooldown`（15分）または `retry-after` の値。
@@ -92,7 +80,7 @@ walk chain:
 
 モデル単位の上限はアカウントの上限ではない。エラーが1つのモデルを名指しし（例: Opus の週次上限）、同じアカウントの別モデルがまだ答えるなら、その実行ではそのモデルのすべてのターゲットを飛ばし、次のターゲットを試す。アカウントのエントリは書かない。アカウント、プラン、アカウント共有のウィンドウを名指ししたときだけアカウントの上限を書く。
 
-2つの実行が同時に同じアカウントに当たったら、最後の書き込みが勝つ。両方が同じ上限を観測しているので許容する。個人のルーティングキャッシュにロックを足さない。
+状態の更新は順番に行う。期限切れの上限は成功後に `clear <account>` で解除する。認証ブロックの解除は人間が行う。
 
 ## ワークケース
 
@@ -107,7 +95,7 @@ walk chain:
 
 ### 2. フォールバックなしのサブスク上限
 
-`review` は `astra-med` で走る。Codex が `You've hit your usage limit. Try again at 3:00 PM.` を返す。`openai-sub` を15:00まで上限中にする。`independent` にはチェーンがあるので `opus-high` へ進む。ポリシーが `no-fallback` なら、止まって報告する。
+親が DeepSeek の場合、`review` は `astra-med` で走る。Codex が `You've hit your usage limit. Try again at 3:00 PM.` を返す。`openai-sub` を15:00まで上限中にする。`independent` にはチェーンがあるので `opus-high` へ進む。ポリシーが `no-fallback` なら、止まって報告する。
 
 ```
 stopped: astra-med (openai-sub quota, retry_after=2026-12-11T15:00:00Z)
@@ -122,7 +110,7 @@ policy=no-fallback has no chain. No work was run on another account.
 
 ### 4. 拒否されたモデル ID
 
-ターゲットのスラッグがインストール済み CLI に合わない（`model not found`）。アカウントを記録せず、同じスラッグを再試行しない。次のターゲットへ進み、悪いスラッグを報告する。次の実行の前に設定を直す。
+ターゲットのスラッグがインストール済み CLI に合わない（`model not found`）。アカウントを記録せず、同じスラッグを再試行しない。拒否されたスラッグを報告し、フォールバックの規則を適用する。次の実行の前に設定を直す。
 
 ### 5. パネル席が上限
 
@@ -142,20 +130,20 @@ panel: 2/3 seats (astra-high dropped: openai-sub quota until 15:00)
 
 `judgment` は `opus-high` で走る。Claude Code が Opus の週次上限を返し、Sonnet はまだ答える。その実行ではすべての Opus ターゲット（`opus-max` を含む）を飛ばす。`standard` はまず `astra-med`（別アカウント）へ歩き、次に `sonnet-high`（同じアカウント、今は適格）へ進む。`anthropic-sub` を上限中にしない。アカウントはまだ動く。
 
-### 8. API は種別であり、フォールバックではない
+### 8. サブスク限定のフォールバック
 
 `standard` は `astra-med`、`sonnet-high`、`opus-high`、`flash-high` を列挙する。`fallback_forms: [subscription]`。チェーンに API ターゲットを足す。たとえば `form: api` の従量 `gpt-api`。リゾルバーは他の不適格ホップと一緒に飛ばし、次のサブスクリプションターゲットへ進む。アカウントを記録せず、ユーザーにも聞かない。ポリシーが既に除外している。スキップは `form not allowed` と報告する。
 
-### 9. タスク失敗であり、上限ではない
+### 9. テスト失敗
 
-実装はコンパイルできるがテストが落ちる。`task` の失敗。同じターゲットで、落ちたテストと関係するコードを添えて一度再試行する。また失敗したら、ポリシーのチェーンの次のターゲットへ移る。そのターゲットも失敗したら、止まってすべての試行を報告する。アカウントの上限を記録せず、`confirm_cross_form` に触らない。
+`implementation` の `flash-high` で同じテストが2回失敗する。設定例の `standard` チェーンには別のアカウントと元のターゲットしかない。両方の失敗を報告して終了する。同一アカウントに適格な別候補があれば最後に1回試す。
 
 ## Effort の調整
 
-ルールは最大1つ。役割のターゲットが通常の段階を既に表し、調整は役割が事前に知れない例外のためのもの。
+`allocation.effort_adjust` で最初に一致する規則を使う。ツールで指定できない場合は `effort=inherited` と記録する。役割のターゲットが通常の段階を既に表し、調整は役割が事前に知れない例外のためのもの。
 
 ```
-base = target.effort
+base = effective = target.effort
 if delta > 0: effective = max(base, min(base + delta, ceiling))
 if delta < 0: effective = min(base, max(base + delta, floor))
 effective = highest level in model.efforts <= effective

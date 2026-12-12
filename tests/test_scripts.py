@@ -1,4 +1,4 @@
-"""Regression tests for the fDDD skill scripts."""
+"""Regression tests for skill scripts."""
 
 import json
 import os
@@ -18,6 +18,58 @@ QUINT = ROOT / 'fddd-formal-verify/scripts/run_quint.sh'
 MUTANT = ROOT / 'fddd-formal-verify/scripts/check_mutant.py'
 IMPL_MUTANT = ROOT / 'fddd-implement-verify/scripts/check_impl_mutant.py'
 SCAN_DELTA = ROOT / 'fresh-doc-audit/scripts/scan_delta.sh'
+
+
+ROUTING = ROOT / 'model-routing'
+
+
+class ModelRouting(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.state = Path(temp.name) / 'state.json'
+        self.config = Path(temp.name) / 'config.yml'
+        self.env = dict(os.environ, HOME=temp.name, MODEL_ROUTING_STATE=str(self.state),
+                        MODEL_ROUTING_CONFIG=str(self.config))
+
+    def invoke(self, *args, code=0):
+        result = subprocess.run(args, env=self.env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+        return result
+
+    def state_command(self, *args, code=0):
+        return self.invoke(sys.executable, ROUTING / 'scripts/state.py', *args, code=code)
+
+    def test_auth_block_survives_quota_and_gc_until_clear(self):
+        self.state_command('cap', 'a', '--kind', 'auth')
+        self.state_command('cap', 'a', '--kind', 'quota', code=3)
+        self.state_command('gc')
+        result = self.state_command('check', 'a', code=3)
+        self.assertEqual(json.loads(result.stdout)['status'], 'blocked')
+        self.state_command('clear', 'a')
+        self.assertTrue(json.loads(self.state_command('check', 'a').stdout)['available'])
+
+    def test_gc_only_removes_expired_caps(self):
+        self.state_command('cap', 'a', '--until', '2000-01-01T00:00:00Z')
+        self.state_command('cap', 'b', '--kind', 'rate', '--minutes', '15')
+        self.state_command('check', 'a')
+        self.state_command('check', 'b', code=3)
+        self.state_command('gc')
+        self.assertEqual(list(json.loads(self.state.read_text())['accounts']), ['b'])
+
+    def validate(self, *paths, code=0):
+        return self.invoke('ruby', ROUTING / 'scripts/validate.rb', *paths, code=code)
+
+    def test_config_override_and_explicit_path_precedence(self):
+        example = ROUTING / 'assets/model-routing.example.yml'
+        self.config.write_text(example.read_text().replace('max_hops: 2', 'max_hops: 0'))
+        self.validate()
+        self.config.write_text(example.read_text().replace('max_hops: 2', 'max_hops: -1'))
+        failure = self.validate(code=1)
+        self.assertIn('defaults.max_hops', failure.stdout)
+        self.assertIn('policies.standard.max_hops', failure.stdout)
+        self.validate(example)
+        self.validate(ROUTING / 'assets/model-routing.example.ja.yml')
 
 
 def entry(cid, spec='model.qnt::inv_a', result='PASS', evidence=None, **extra):

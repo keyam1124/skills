@@ -130,6 +130,10 @@ def cmd_check(args):
 
 def cmd_cap(args):
     data = load()
+    status, _ = entry_state(data["accounts"].get(args.account))
+    if status == "blocked" and args.kind != "auth":
+        print(f"{args.account}: blocked until manually cleared", file=sys.stderr)
+        return 3
     if args.until:
         until = parse_time(args.until)
         if until is None:

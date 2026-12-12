@@ -35,7 +35,7 @@ defaults:
 | `max_hops` | 0以上の整数 | ポリシーが `max_hops` を省略したときのフォールバック上限。 |
 | `cooldown` | 期間文字列 | リセット時刻を読めない quota に使う。`5h`、`90m`、`2d`。 |
 | `rate_cooldown` | 期間文字列 | retry-after の無い2回目の rate 制限に使う。既定 `15m`。 |
-| `fallback_forms` | 形態のリスト | フォールバックのホップで許す形態。省略時は3形態すべて。このマシンは `subscription` のみ。 |
+| `fallback_forms` | 形態のリスト | フォールバックのホップで許す形態。省略時は3形態すべて。 |
 | `confirm_cross_form` | 真偽値 | `true` なら、`accounts.<id>.form` を変えるフォールバックの前に止まる。 |
 
 ## `accounts`
@@ -97,7 +97,6 @@ agents:
   codex:
     kind: cli
     command: 'codex exec -m {slug} -c model_reasoning_effort={effort} - < {prompt_file}'
-    notes: "Use codex exec for Astra. DSH OAR has no Astra runtime yet."
 ```
 
 | フィールド | 必須 | 意味 |
@@ -157,7 +156,7 @@ policies:
 
 `on_limit: stop` で空でないチェーンは警告。チェーンは無視される。`on_limit: fallback` で空のチェーンはエラー。
 
-チェーンはタスク失敗時のエスカレーション順でもある（`references/policy.md` を参照）。空のチェーンを持つ `stop` ポリシーは「1回再試行して報告」。
+タスク失敗時の再試行と切り替え条件は `references/policy.md` に従う。
 
 ## 形態フィルター
 
@@ -215,17 +214,6 @@ allocation:
 | `effort_adjust` | いいえ | 順序付きルール。先に一致した1つだけ適用。`delta` は整数。 |
 
 共通ラダーは `minimal < low < medium < high < xhigh < max < ultra`。段階を持たないモデルは、その以下で最も高い列挙段階を使う。
-
-## 優先順位
-
-1. `roles.<id>.use` がターゲットを選ぶ。
-2. `targets.<id>.effort` が基準 Effort。
-3. `allocation.effort_adjust` が最大1ルールで動かす。
-4. `allocation.effort_floor` / `effort_ceiling` が調整を止める。正の差分は基準を下げない。
-5. `models.<model>.efforts` がモデルの対応段階に合わせる。
-6. `agents.<id>` が渡し方を決める。
-
-失敗時の動作: `roles.<id>.policy` → `policies.<id>` → `defaults`（`max_hops`、`cooldown`、`rate_cooldown`、`confirm_cross_form`）。
 
 ## 検証ルール
 

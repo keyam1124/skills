@@ -35,7 +35,7 @@ defaults:
 | `max_hops` | integer ≥ 0 | Default fallback attempt cap when a policy omits `max_hops`. |
 | `cooldown` | duration string | Used when a quota error has no parseable reset time. `5h`, `90m`, `2d`. |
 | `rate_cooldown` | duration string | Used after a second rate limit with no `retry-after`. Defaults to `15m`. |
-| `fallback_forms` | list of forms | Forms allowed on fallback hops. Defaults to all three when omitted. This machine lists `subscription` only. |
+| `fallback_forms` | list of forms | Forms allowed on fallback hops. Defaults to all three when omitted. |
 | `confirm_cross_form` | boolean | `true` stops before a fallback that changes `accounts.<id>.form`. |
 
 ## `accounts`
@@ -97,7 +97,6 @@ agents:
   codex:
     kind: cli
     command: 'codex exec -m {slug} -c model_reasoning_effort={effort} - < {prompt_file}'
-    notes: "Use codex exec for Astra. DSH OAR has no Astra runtime yet.
 ```
 
 | Field | Required | Meaning |
@@ -157,7 +156,7 @@ policies:
 
 `on_limit: stop` with a non-empty chain is a warning: the chain is ignored. `on_limit: fallback` with an empty chain is an error.
 
-The chain is also the escalation order for task failures (see `references/policy.md`). A `stop` policy with an empty chain means "one retry, then report".
+See `references/policy.md` for task retries and escalation eligibility.
 
 ## Form filtering
 
@@ -215,17 +214,6 @@ allocation:
 | `effort_adjust` | no | Ordered rules; first match wins; at most one applies. `delta` is an integer. |
 
 The common ladder is `minimal < low < medium < high < xhigh < max < ultra`. A model that lacks a level uses the highest listed level at or below the target.
-
-## Precedence
-
-1. `roles.<id>.use` picks the target.
-2. `targets.<id>.effort` sets the base effort.
-3. `allocation.effort_adjust` moves it by at most one rule.
-4. `allocation.effort_floor` / `effort_ceiling` clamp an adjustment; a positive delta never lowers the base.
-5. `models.<model>.efforts` clamps it to what the model supports.
-6. `agents.<id>` decides how it is passed.
-
-For failure behavior: `roles.<id>.policy` → `policies.<id>` → `defaults` (`max_hops`, `cooldown`, `rate_cooldown`, `confirm_cross_form`).
 
 ## Validation rules
 

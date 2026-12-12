@@ -6,7 +6,7 @@
 
 require "yaml"
 
-path = ARGV[0] || File.expand_path("~/.agents/model-routing.yml")
+path = ARGV[0] || ENV["MODEL_ROUTING_CONFIG"] || File.expand_path("~/.agents/model-routing.yml")
 
 EFFORTS = %w[minimal low medium high xhigh max ultra].freeze
 FORMS = %w[subscription api local].freeze
