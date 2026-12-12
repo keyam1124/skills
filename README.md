@@ -17,6 +17,7 @@ English is the base language for every document and template in this repository,
 | `fddd-implement-verify` | Implements the pure core and thin I/O shell, verified with PBT, EBT, and conformance tests |
 | `fddd-review` | Audits fDDD artifacts in a read-only isolated context |
 | `fresh-doc-audit` | Audits evergreen documentation and instructions as a first-time reader in an isolated context with no conversation history |
+| `model-routing` | Assigns work to an agent, model, effort, and account from a declarative table, with subscription-limit fallback rules |
 | `review-policy` | Determines whether independent pre-integration review is needed, its depth, round cap, request brief, and how findings are evaluated |
 
 The fDDD skills reference each other's documents and scripts using relative paths to sibling directories (for example, `../fddd-type-model/references/...`). Keep all skills in the same parent directory when placing them elsewhere.

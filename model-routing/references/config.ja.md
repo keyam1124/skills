@@ -1,0 +1,246 @@
+# 設定リファレンス
+
+`~/.agents/model-routing.yml`。YAML 1ファイル。スキルが直接読み、生成器は要らない。`scripts/validate.rb` で検証する。
+
+## トップレベル
+
+| キー | 必須 | 意味 |
+|---|---|---|
+| `version` | はい | `1`。それ以外は validator が拒否する。 |
+| `updated` | いいえ | 人間向けの日付。自由形式。 |
+| `defaults` | はい | フォールバック、クールダウン、既定の役割。 |
+| `accounts` | はい | 課金関係と、それを使えるエージェント。 |
+| `models` | はい | モデル ID、ベンダー、Effort ラダー、エージェント別スラッグ。 |
+| `agents` | はい | 各エージェントへの到達方法と、モデル/Effort の渡し方。 |
+| `targets` | はい | エージェント + モデル + Effort の名前付き割当。 |
+| `policies` | はい | 上限に達したときの動作。 |
+| `roles` | はい | 順序付きのタスク分類と割当。 |
+| `allocation` | いいえ | Effort の下限、上限、調整ルール。 |
+
+## `defaults`
+
+```yaml
+defaults:
+  role: implementation
+  max_hops: 2
+  cooldown: 5h
+  rate_cooldown: 15m
+  fallback_forms: [subscription]
+  confirm_cross_form: false
+```
+
+| フィールド | 型 | 意味 |
+|---|---|---|
+| `role` | 役割 ID | どの `when` にも合わないときに使う。存在必須。 |
+| `max_hops` | 0以上の整数 | ポリシーが `max_hops` を省略したときのフォールバック上限。 |
+| `cooldown` | 期間文字列 | リセット時刻を読めない quota に使う。`5h`、`90m`、`2d`。 |
+| `rate_cooldown` | 期間文字列 | retry-after の無い2回目の rate 制限に使う。既定 `15m`。 |
+| `fallback_forms` | 形態のリスト | フォールバックのホップで許す形態。省略時は3形態すべて。このマシンは `subscription` のみ。 |
+| `confirm_cross_form` | 真偽値 | `true` なら、`accounts.<id>.form` を変えるフォールバックの前に止まる。 |
+
+## `accounts`
+
+アカウントは課金関係であり、ベンダーのモデルファミリーではない。同じプロバイダーを複数のアカウントが使ってよい。
+
+```yaml
+accounts:
+  openai-sub:
+    provider: openai
+    form: subscription
+    plan: chatgpt-pro
+    billing: flat
+    agents: [codex, pi]
+    limit_windows: [5h, weekly]
+    signals: ["usage limit", "rate limit", "429", "try again at"]
+```
+
+| フィールド | 必須 | 意味 |
+|---|---|---|
+| `provider` | はい | 課金する側: `openai`、`anthropic`、`opencode`、`ollama`、または独自ラベル。 |
+| `form` | はい | `subscription`、`api`、`local`。フォールバックの形態フィルターと cross-form 検査に使う。 |
+| `plan` | いいえ | 人間向けラベル: `chatgpt-plus`、`chatgpt-pro`、`claude-max-20x`、`pay-as-you-go`。推測しない。 |
+| `billing` | いいえ | `flat`、`metered`、`free`。情報用。 |
+| `agents` | いいえ | このアカウントを使えるエージェント。含まれないエージェントのターゲットは無効。 |
+| `limit_windows` | いいえ | 情報用: `[5h, weekly]`、`[monthly]`。 |
+| `signals` | いいえ | このアカウントで上限と判定する追加のエラー文字列。 |
+
+アカウント ID は状態のキー。安定させる。名前を変えると記録した上限を失う。
+
+## `models`
+
+```yaml
+models:
+  claude-opus-5-5:
+    account: anthropic-sub
+    vendor: anthropic
+    efforts: [low, medium, high, xhigh, max]
+    slugs:
+      claude-code: claude-opus-5-5
+      pi: anthropic/claude-opus-5-5
+```
+
+| フィールド | 必須 | 意味 |
+|---|---|---|
+| `account` | はい | `accounts` に存在すること。 |
+| `vendor` | いいえ | 独立性検査のモデルファミリー: `openai`、`anthropic`、`deepseek`、`google`、`local`。省略時は `accounts.<id>.provider`。再販が別ベンダーのモデルを持つ場合は明示する（OpenCode Go 上の DeepSeek は DeepSeek）。 |
+| `efforts` | はい | `minimal`、`low`、`medium`、`high`、`xhigh`、`max`、`ultra` の空でない部分集合。昇順。 |
+| `slugs` | はい | エージェント ID → そのエージェントが受け付ける正確な ID。スラッグの無いエージェントのターゲットは無効。 |
+
+同じモデルを2つのアカウントから使える（例: サブスクの Claude Opus と API キーの Claude Opus）。`account` の違う2つのモデルを定義するか、別アカウントを指すモデルを持つ2つのターゲットを定義する。1つのモデルに2つ目のアカウントを隠さない。
+
+Antigravity はベースのモデル ID と `--effort` フラグを取る。`gemini-4-neon` と `gemini-4-hydrogen` を1回定義し、ターゲットごとに Effort を選ぶ。
+
+## `agents`
+
+```yaml
+agents:
+  codex:
+    kind: cli
+    command: 'codex exec -m {slug} -c model_reasoning_effort={effort} - < {prompt_file}'
+    notes: "Use codex exec for Astra. DSH OAR has no Astra runtime yet."
+```
+
+| フィールド | 必須 | 意味 |
+|---|---|---|
+| `kind` | はい | `native`、`cli`、`subagent_oar`、`manual`。 |
+| `command` | `cli` のみ | シェルテンプレート。`{slug}`、`{effort}`、`{model}`、`{prompt_file}` を置換。 |
+| `effort_param` | いいえ | 情報用: ツールのオプション名（`reasoningEffort`、`effort`、`thinking`）。 |
+| `from_dsh` | いいえ | 呼び出し元が DSH で、`subagent_oar` 経由でこのエージェントに届くときのアダプタ。 |
+| `native_tool` | いいえ | 情報用: そのハーネスのネイティブなサブエージェントツール名。 |
+| `notes` | いいえ | 運用者向けの自由記述。 |
+
+`kind: native` はそのエージェントの中でのみ届く。別のハーネスからは届かず、スキルはそう言わなければならない。
+
+`kind: manual` はユーザーがそのアプリを実行する。スキルはターゲットを報告して待ち、派遣せず、manual ターゲットをフォールバックにも使わない。Antigravity は manual ではない。`kind: cli` と `agy -p` を使う。
+
+`kind: subagent_oar`、または `from_dsh.kind: subagent_oar` は DSH 専用。`from_dsh.runtime_by_effort` は Effort を設定済みランタイム別名に対応させ、`target.runtime` が上書きし、`default_runtime` が最後の手段。
+
+コマンドはシェルを通る。パスを引用し、信頼できない文字列を補間しない。ブリーフは先に `{prompt_file}` へ書く。
+
+## `targets`
+
+```yaml
+targets:
+  astra-high:
+    agent: codex
+    model: gpt-6.3-astra
+    effort: high
+```
+
+| フィールド | 必須 | 意味 |
+|---|---|---|
+| `agent` | はい | `agents` に存在し、モデルのスラッグを持つこと。 |
+| `model` | はい | `models` に存在すること。 |
+| `effort` | はい | モデルの `efforts` に含まれること。 |
+| `runtime` | いいえ | DSH `subagent_oar` のランタイム別名。`runtime_by_effort` を上書き。 |
+
+ターゲットが割当の単位。同じエージェントとモデルを違う Effort で使う役割が2つあるなら、ターゲットを2つ定義する。スキルに Effort 違いを発明させない。
+
+## `policies`
+
+```yaml
+policies:
+  independent:
+    on_limit: fallback
+    chain: [astra-high, opus-high, sonnet-high, flash-max]
+    max_hops: 2
+    require_different_vendor: true
+```
+
+| フィールド | 必須 | 意味 |
+|---|---|---|
+| `on_limit` | はい | `fallback` または `stop`。 |
+| `chain` | はい | 役割自身のターゲットの後に試すターゲット ID の順序。`on_limit` が `stop` なら `chain: []`。 |
+| `max_hops` | いいえ | `defaults.max_hops` を上書き。派遣したフォールバックを数え、スキップは数えない。 |
+| `require_different_vendor` | いいえ | モデルのベンダーが親と同じホップを飛ばす。親ベンダーが不明なら許可し、検査を実行しなかったと述べる。 |
+| `fallback_forms` | いいえ | このポリシーの `defaults.fallback_forms` を上書き。 |
+
+`on_limit: stop` で空でないチェーンは警告。チェーンは無視される。`on_limit: fallback` で空のチェーンはエラー。
+
+チェーンはタスク失敗時のエスカレーション順でもある（`references/policy.md` を参照）。空のチェーンを持つ `stop` ポリシーは「1回再試行して報告」。
+
+## 形態フィルター
+
+`fallback_forms` はチェーンのホップ用の許可リストであり、役割の主ターゲット用ではない。アカウントの形態が列挙されていないターゲットは、上限中アカウントと同様に派遣前に飛ばす。既定は全形態。`[subscription]` にすると、従量 API とローカルのアカウントは種別として定義したままフォールバック不能になる。ポリシーは独自の `fallback_forms` で上書きできる。`manual` エージェントのターゲットは形態にかかわらず飛ばす。派遣できるエージェントが無いため。
+
+## `roles`
+
+```yaml
+roles:
+  - id: review
+    when: "The task is to review a diff or an artifact for defects before integration."
+    use: [astra-med, opus-high, flash-max]
+    policy: independent
+    vendor: different_from_parent
+    read_only: true
+```
+
+| フィールド | 必須 | 意味 |
+|---|---|---|
+| `id` | はい | 一意。`defaults.role` から参照される。 |
+| `when` | はい | 主たる作業を述べる1〜2文。先に一致したものが勝ち、ファイル順が優先度。 |
+| `use` | はい | ターゲット ID、またはターゲット ID のリスト。 |
+| `policy` | はい | `policies` に存在すること。 |
+| `select` | いいえ | `first`（既定）、`all`、`cross_vendor`。`first` は最初の適格ターゲット。 |
+| `vendor` | いいえ | `any`（既定）、`different_from_parent`。 |
+| `read_only` | いいえ | `true` ならサブエージェントに書き込みツールを与えない。役割の派遣が守ること。 |
+
+最も具体的なルールを先に置く。先に一致したものが勝つ。例もその順。
+
+`select: all` はターゲットごとに1つのサブエージェントを走らせる。パネルであり、レースではない。`select: cross_vendor` は1つのターゲットだけを走らせる。
+
+## `allocation`
+
+```yaml
+allocation:
+  effort_floor: low
+  effort_ceiling: xhigh
+  effort_adjust:
+    - when: "The work is the hardest or subtlest part of the task, or two attempts already failed."
+      delta: 1
+    - when: "The task is a review or judge of concurrency, security, auth, data migration, or a public API."
+      delta: 1
+    - when: "The task changes several modules or the spec is ambiguous."
+      delta: 1
+    - when: "The work is mechanical with a fixed spec."
+      delta: -2
+    - when: "The work is routine and judgment-light."
+      delta: -1
+```
+
+| フィールド | 必須 | 意味 |
+|---|---|---|
+| `effort_floor` | いいえ | 既定 `low`。負の調整を止める。 |
+| `effort_ceiling` | いいえ | 既定 `xhigh`。正の調整を止める。明示的なターゲットは制限しない。 |
+| `effort_adjust` | いいえ | 順序付きルール。先に一致した1つだけ適用。`delta` は整数。 |
+
+共通ラダーは `minimal < low < medium < high < xhigh < max < ultra`。段階を持たないモデルは、その以下で最も高い列挙段階を使う。
+
+## 優先順位
+
+1. `roles.<id>.use` がターゲットを選ぶ。
+2. `targets.<id>.effort` が基準 Effort。
+3. `allocation.effort_adjust` が最大1ルールで動かす。
+4. `allocation.effort_floor` / `effort_ceiling` が調整を止める。正の差分は基準を下げない。
+5. `models.<model>.efforts` がモデルの対応段階に合わせる。
+6. `agents.<id>` が渡し方を決める。
+
+失敗時の動作: `roles.<id>.policy` → `policies.<id>` → `defaults`（`max_hops`、`cooldown`、`rate_cooldown`、`confirm_cross_form`）。
+
+## 検証ルール
+
+validator が次を検査する。エラーは直し、警告は確認する。
+
+- 必須のトップレベルキーがあり、`version` が `1`。
+- 各アカウントに `provider` と有効な `form` があり、列挙されたエージェントが存在する。
+- 各モデルに存在するアカウント、有効な Effort が1つ以上、存在するエージェントのスラッグが1つ以上ある。
+- 各ターゲットのエージェントがスラッグを持ち、Effort がモデルのラダーにあり、エージェントがアカウントに許可されている。
+- 各ポリシーのチェーンのターゲットが存在し、`fallback` は空でないチェーンを持つ。
+- 各役割 ID が一意で、`when` が空でなく、`use` のターゲットが存在する。
+- `defaults.role` が存在し、`defaults.max_hops` が0以上の整数。
+- `defaults.cooldown`、`defaults.rate_cooldown`、`defaults.fallback_forms`、`defaults.confirm_cross_form` の型が正しい。列挙された形態は `subscription`、`api`、`local` のいずれか。ポリシーの `fallback_forms` も同じ。
+- Effort の下限が上限以下で、差分が整数。
+
+## 秘密情報
+
+API キー、OAuth トークン、Cookie をこのファイルに置かない。エージェントは自分の認証情報を読む。プロバイダーが環境変数を必要とするなら、その **名前** をアカウントの近くのコメントに書き、値は書かない。
